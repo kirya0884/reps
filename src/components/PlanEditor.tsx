@@ -1,13 +1,14 @@
-import { Archive, ArrowLeft, Check, CloudOff, MoreVertical, BarChart3, BookOpen, GripVertical, CalendarCheck, ChevronDown, ChevronRight, ChevronUp, Clipboard, ClipboardPaste, Eye, EyeOff, FileStack, Flame, HeartPulse, History, Layers, MoreHorizontal, Pencil, Play, Plus, Printer, Repeat, RotateCcw, Trash, Trash2, Wallet, X, Copy } from "lucide-react";
+import { Archive, ArrowLeft, Check, CloudOff, MoreVertical, BarChart3, BookOpen, GripVertical, CalendarCheck, ChevronDown, ChevronRight, ChevronUp, Clipboard, ClipboardPaste, Eye, EyeOff, FileStack, Flame, HeartPulse, History, Layers, MoreHorizontal, Pencil, Play, Plus, Printer, Repeat, RotateCcw, Trash, Trash2, Wallet, X, Copy, Minus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GROUP_COLORS, GROUP_CYCLE } from "../constants";
 import { FeelingBadge } from "./FeelingScale";
 import { usePlan } from "../hooks/usePlan";
 import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
 import { useProgress } from "../hooks/useProgress";
-import { incrementMembershipRemaining, sessionChargedOnDate, fetchClient, sessionPrice, combinedRemaining, confirmEmptyMembership, remainingOf, type Membership } from "../lib/clients";
+import { decrementMembershipRemaining, incrementMembershipRemaining, sessionChargedOnDate, fetchClient, sessionPrice, combinedRemaining, confirmEmptyMembership, remainingOf, type Membership } from "../lib/clients";
 import { fmtDate, initials, today } from "../lib/format";
 import type { DeleteReason } from "../lib/progress";
+import { chooseBlock, fetchBlocks } from "../lib/blocks";
 import * as templatesApi from "../lib/templates";
 import { onClientsChanged, onWorkoutFinished } from "../lib/clientsBus";
 import { useActiveWorkout } from "../hooks/useActiveWorkout";
@@ -362,6 +363,33 @@ export default function PlanEditor({ planId, trainerId, clientId, onBack }: { pl
     }
   };
 
+  // Списать тренировку без проведения: как при завершении (charge_session — остаток и заработок),
+  // но без записи в программу. Блоков с остатком два и больше — спрашиваем, с какого
+  const writeOffSession = async () => {
+    if (!membership || addingSession) return;
+    if (membership.type === "subscription") { notify("У клиента подписка — списывать нечего, оплата помесячная."); return; }
+    const before = combinedRemaining(membership);
+    if (membership.remaining === "" || before <= 0) { notify("Списывать нечего: тренировок в абонементе не осталось."); return; }
+    setAddingSession(true);
+    try {
+      const many = (await fetchBlocks(clientId)).filter((b) => b.remaining > 0).length >= 2;
+      const blockId = many ? await chooseBlock(clientId, { clientName }) : undefined;
+      if (many ? !blockId : !(await ask(`Списать 1 тренировку без проведения? Останется ${before - 1}.`, { ok: "Списать" }))) return;
+      const next = await decrementMembershipRemaining(clientId, membership, { kind: "workout", date: today(), blockId });
+      setMembership(next);
+      if (combinedRemaining(next) === before) { notify("Не списалось: остаток не изменился."); return; }
+      notify("Тренировка списана", "info", { label: "Отменить", run: () => {
+        incrementMembershipRemaining(clientId, next, { date: today() })
+          .then((r) => { setMembership(r.membership); notify("Списание отменено", "info"); })
+          .catch((e) => notify(humanError(e, "Не удалось отменить списание")));
+      } });
+    } catch (e) {
+      notify(humanError(e, "Не удалось списать тренировку"));
+    } finally {
+      setAddingSession(false);
+    }
+  };
+
   // Списана ли удаляемая тренировка — чтобы не вернуть в абонемент то, что не списывали.
   // Ответ привязан к id: пока он от другой тренировки — «проверяем»; null — проверить не вышло
   // (тогда по умолчанию не возвращаем, решает тренер переключателем).
@@ -599,6 +627,10 @@ export default function PlanEditor({ planId, trainerId, clientId, onBack }: { pl
                   <span className="text-zinc-500 text-xs">Добавить тренировку:</span>
                   <button onClick={() => addSingleSession(true)} disabled={addingSession} className="flex items-center gap-1 text-xs bg-lime-400/15 text-lime-400 hover:bg-lime-400/25 rounded-lg px-2.5 py-1.5 transition disabled:opacity-50"><Plus size={12} /> Платная</button>
                   <button onClick={() => addSingleSession(false)} disabled={addingSession} className="flex items-center gap-1 text-xs bg-zinc-800 text-zinc-300 hover:bg-zinc-700 rounded-lg px-2.5 py-1.5 transition disabled:opacity-50"><Plus size={12} /> Бесплатная</button>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-zinc-500 text-xs">Без проведения:</span>
+                  <button onClick={writeOffSession} disabled={addingSession} className="flex items-center gap-1 text-xs bg-orange-400/15 text-orange-300 hover:bg-orange-400/25 rounded-lg px-2.5 py-1.5 transition disabled:opacity-50"><Minus size={12} /> Списать</button>
                 </div>
               </>
             )}

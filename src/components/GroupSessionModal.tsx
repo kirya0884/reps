@@ -7,13 +7,13 @@ import { useScrollAnchor } from "../hooks/useScrollAnchor";
 import { useKeyboardViewport } from "../hooks/useKeyboardViewport";
 import { loadViewState, saveViewState } from "../lib/viewState";
 import { readSlotDraft, useSessionSlot, type ExMeta } from "../hooks/useSessionSlot";
-import { LastTimeBar, PREV_COLS, PrevCell, RpePick, SET_COLS, SetCountRow, SupersetRounds, WorkoutDatePick, askSkip, canRemoveSet, canSkip, doneSets, ProgressBar, SkipButton, SkippedRow, skipPatch, tonnageOf } from "./SessionParts";
+import { LastTimeBar, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, askSkip, canRemoveSet, canSkip, doneSets, ProgressBar, SkipButton, SkippedRow, skipPatch, tonnageOf } from "./SessionParts";
 import { useEffect, useState } from "react";
 import { GROUP_COLORS } from "../constants";
 import { FeelingScale } from "./FeelingScale";
 import { RestBar, fmtClock, useRestTimer } from "./RestTimer";
 import { fmtSet, parseRest, repsInput } from "../lib/format";
-import { exKey, isSetBetter } from "../lib/sessionUtils";
+import { exKey } from "../lib/sessionUtils";
 import { combinedRemaining } from "../lib/clients";
 import type { Day, Exercise } from "../types";
 import RemainingBadge from "./RemainingBadge";
@@ -177,27 +177,11 @@ function ClientSlot({ client, trainerId, groupId, active, onFinished, startRest,
                         </div>
                       ) : (
                         <div className="space-y-1.5">
-                          <div className={`grid ${prevSets ? PREV_COLS : SET_COLS} gap-1.5 text-[11px] text-zinc-500 text-center`}>
-                            <span>#</span>{prevSets && <span>было</span>}<span>Вес, кг</span><span>Повторы</span><span>RPE</span><span />
-                          </div>
-                          {rows.map((r, i) => {
-                            const isDone = md.setsDone?.[i] ?? false;
-                            return (
-                              <div key={i}>
-                                <div className={`grid ${prevSets ? PREV_COLS : SET_COLS} gap-1.5 items-center rounded-xl ${isDone ? "anim-flash" : ""}`}>
-                                  <span className="text-sm font-semibold text-zinc-500 text-center">{isDone && isSetBetter(r, prevSets?.[i]) ? <span key="pr" className="anim-pop inline-block" title="Больше, чем в прошлый раз" aria-label="Больше, чем в прошлый раз">🏆</span> : i + 1}</span>
-{prevSets && <PrevCell p={prevSets[i]} />}
-                                  <input value={r.weight} onChange={(e) => setVal(ex.id, i, { weight: e.target.value })} inputMode="decimal" placeholder="кг" className={`h-12 w-full min-w-0 bg-zinc-800 rounded-lg px-1 font-semibold text-center outline-none focus:ring-2 focus:ring-lime-400/60 ${isDone ? "text-zinc-400" : ""}`} />
-                                  <input value={r.reps} onChange={(e) => setVal(ex.id, i, { reps: repsInput(e.target.value) })} inputMode="decimal" placeholder="повт" className={`h-12 w-full min-w-0 bg-zinc-800 rounded-lg px-1 font-semibold text-center outline-none focus:ring-2 focus:ring-lime-400/60 ${isDone ? "text-zinc-400" : ""}`} />
-                                  <RpePick value={r.rpe} onChange={(v) => setVal(ex.id, i, { rpe: v })} trainer label={`Подход ${i + 1}: RPE`} />
-                                  <button onClick={() => tap(ex, i, rows.length)} aria-pressed={isDone} aria-label={isDone ? `Снять отметку с подхода ${i + 1}` : `Подход ${i + 1} выполнен`}
-                                    className={`h-12 w-12 rounded-xl flex items-center justify-center transition active:scale-95 ${isDone ? "bg-lime-400 text-zinc-950" : "bg-zinc-800 text-zinc-500"}`}>
-                                    <Check size={20} strokeWidth={2.5} key={isDone ? "d" : "u"} className={isDone ? "anim-draw" : undefined} />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
+                          <SetHead />
+                          {rows.map((r, i) => (
+                            <SetRow key={i} lead={<SetNum n={i + 1} />} row={r} was={prevSets?.[i]} done={md.setsDone?.[i] ?? false}
+                              onVal={(p) => setVal(ex.id, i, p)} onTap={() => tap(ex, i, rows.length)} trainer n={i + 1} />
+                          ))}
                           <SetCountRow onAdd={() => s.addSet(ex.id)} onRemove={canRemoveSet(rows, md) ? () => s.removeSet(ex.id) : undefined} />
                         </div>
                       )}

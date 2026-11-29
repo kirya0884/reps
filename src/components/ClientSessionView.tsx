@@ -5,11 +5,11 @@ import { readJson, removeKey, touchDraft, writeJson } from "../lib/storage";
 import { useEffect, useRef, useState } from "react";
 import { useScrollLock } from "../lib/scrollLock";
 import { fmtSet, parseRest, today, repsInput } from "../lib/format";
-import { buildMetrics, factSets, itemRpe, isSetBetter } from "../lib/sessionUtils";
+import { buildMetrics, factSets, itemRpe } from "../lib/sessionUtils";
 import { GROUP_COLORS } from "../constants";
 import { FeelingScale } from "./FeelingScale";
 import { RestBar, fmtClock, useRestTimer } from "./RestTimer";
-import { LastTimeBar, PREV_COLS, PrevCell, RpePick, SET_COLS, SupersetRounds, askSkip, askUnmarked, askUntouched, canSkip, doneSets, ProgressBar, SkipButton, SkippedRow, skipPatch, tonnageOf } from "./SessionParts";
+import { LastTimeBar, RpePick, SetHead, SetNum, SetRow, SupersetRounds, askSkip, askUnmarked, askUntouched, canSkip, doneSets, ProgressBar, SkipButton, SkippedRow, skipPatch, tonnageOf } from "./SessionParts";
 import { applyLastTime, exKey, type LastFact, type LastTime } from "../lib/sessionUtils";
 import type { Day, Metric, Session } from "../types";
 import { ask } from "../lib/dialog";
@@ -395,27 +395,11 @@ export default function ClientSessionView({ day, startedAt, onFinish, onCancel, 
                 </div>
                 ) : (
                 <div className="space-y-1.5">
-                  <div className={`grid ${prevSets ? PREV_COLS : SET_COLS} gap-1.5 text-[11px] text-zinc-500 text-center`}>
-                    <span>#</span>{prevSets && <span>было</span>}<span>Вес, кг</span><span>Повторы</span><span>RPE</span><span />
-                  </div>
-                  {rows.map((r, i) => {
-                    const isDone = md.setsDone?.[i] ?? false;
-                    return (
-                      <div key={i}>
-                        <div className={`grid ${prevSets ? PREV_COLS : SET_COLS} gap-1.5 items-center rounded-xl ${isDone ? "anim-flash" : ""}`}>
-                          <span className="text-sm font-semibold text-zinc-500 text-center">{isDone && isSetBetter(r, prevSets?.[i]) ? <span key="pr" className="anim-pop inline-block" title="Больше, чем в прошлый раз" aria-label="Больше, чем в прошлый раз">🏆</span> : i + 1}</span>
-{prevSets && <PrevCell p={prevSets[i]} />}
-                          <input value={r.weight} onChange={(e) => setVal(ex.id, i, { weight: e.target.value })} inputMode="decimal" placeholder="кг" className={`h-12 w-full min-w-0 bg-zinc-800 rounded-lg px-1 font-semibold text-center outline-none focus:ring-2 focus:ring-lime-400/60 ${isDone ? "text-zinc-400" : ""}`} />
-                          <input value={r.reps} onChange={(e) => setVal(ex.id, i, { reps: repsInput(e.target.value) })} inputMode="decimal" placeholder="повт" className={`h-12 w-full min-w-0 bg-zinc-800 rounded-lg px-1 font-semibold text-center outline-none focus:ring-2 focus:ring-lime-400/60 ${isDone ? "text-zinc-400" : ""}`} />
-                          <RpePick value={r.rpe} onChange={(v) => setVal(ex.id, i, { rpe: v })} label={`Подход ${i + 1}: RPE`} />
-                          <button onClick={() => tapSet(ex, i, rows.length)} aria-pressed={isDone} aria-label={isDone ? `Снять отметку с подхода ${i + 1}` : `Подход ${i + 1} выполнен`}
-                            className={`h-12 w-12 rounded-xl flex items-center justify-center transition active:scale-95 ${isDone ? "bg-lime-400 text-zinc-950" : "bg-zinc-800 text-zinc-500"}`}>
-                            <Check size={20} strokeWidth={2.5} key={isDone ? "d" : "u"} className={isDone ? "anim-draw" : undefined} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <SetHead />
+                  {rows.map((r, i) => (
+                    <SetRow key={i} lead={<SetNum n={i + 1} />} row={r} was={prevSets?.[i]} done={md.setsDone?.[i] ?? false}
+                      onVal={(p) => setVal(ex.id, i, p)} onTap={() => tapSet(ex, i, rows.length)} n={i + 1} />
+                  ))}
                 </div>
                 )}
                 <input value={md.note} onChange={(e) => setMetaFor(ex.id, { note: e.target.value })} placeholder="Примечание: как прошло, ощущения..." className="w-full mt-2 bg-zinc-800/60 rounded-lg px-3 h-9 outline-none focus:ring-2 focus:ring-lime-400/60" />

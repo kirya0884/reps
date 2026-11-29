@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronUp, CircleX, History, Layers, Minus, Plus, Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { addDays, fmtDate, fmtSet, today, repsInput } from "../lib/format";
+import { addDays, fmtDate, today, repsInput } from "../lib/format";
 import type { LastFact, LastTime } from "../lib/sessionUtils";
 import { RPE_SCALE, doneSets, exKey, fmtRpe, isEmptyDay, isRepeatOf, isSetBetter, tonnageOf } from "../lib/sessionUtils";
 import { fetchProgress } from "../lib/progress";
@@ -216,17 +216,56 @@ export function SetCountRow({ onAdd, onRemove }: { onAdd: () => void; onRemove?:
   );
 }
 
-export const SET_COLS = "grid-cols-[1.25rem_1fr_1fr_2.75rem_3rem]";
-export const PREV_COLS = "grid-cols-[1.25rem_3.25rem_1fr_1fr_2.75rem_3rem]";
-/** «было»: вес×повторы этого подхода в прошлый раз (или прочерк, если подходов тогда было меньше) */
-export function PrevCell({ p }: { p?: { weight: string; reps: string; dir?: string } }) {
-  return <span className="text-[12px] text-zinc-500 text-center truncate" title="В прошлый раз">{p && p.dir !== "skip" ? fmtSet(p.weight, p.reps) : "—"}</span>;
+// Строка подхода — одна на все режимы (одно упражнение, двусет, круговая; макет superset-compact.html,
+// вариант A): слева номер подхода или метка B1/B2, вес и повторы с «было» мелко внутри поля, RPE,
+// отметка; подход больше прошлого — 🏆 в кнопке отметки. Поля 44 px — под палец.
+const SUPERSET_COLS = "grid-cols-[1.75rem_1fr_1fr_2.75rem_2.75rem]";
+
+/** Подписи колонок над строками подходов */
+export function SetHead({ className = "" }: { className?: string }) {
+  return (
+    <div className={`grid ${SUPERSET_COLS} gap-1.5 text-[11px] text-zinc-500 text-center ${className}`}>
+      <span /><span>Кг</span><span>Повт.</span><span>RPE</span><span />
+    </div>
+  );
 }
 
-// Суперсет плотно (макет superset-compact.html, вариант A): названия — один раз в шапке, в строках
-// только метки B1/B2; подписи колонок — одной строкой на блок; «было» — мелко внутри поля;
-// номер подхода — слева. Поля 44 px — под палец, как в обычном упражнении.
-const SUPERSET_COLS = "grid-cols-[1.75rem_1fr_1fr_2.75rem_2.75rem]";
+/** Подход: lead — номер или метка слева; name — для подписей полей («Жим, подход 2: вес») */
+export function SetRow({ lead, row, was, done, onVal, onTap, trainer, name, n, fixed }: {
+  lead: React.ReactNode; row: SetVal; was?: { weight: string; reps: string; dir?: string }; done: boolean;
+  onVal: (patch: Partial<SetVal>) => void; onTap: () => void; trainer?: boolean; name?: string; n: number;
+  /** Функциональное в двусете: вместо полей — время и вес одной плашкой */
+  fixed?: string;
+}) {
+  const wasOk = was && was.dir !== "skip" ? was : undefined;
+  const better = done && isSetBetter(row, was);
+  const what = `${name ? `${name}, п` : "П"}одход ${n}`;
+  return (
+    <div className={`grid ${SUPERSET_COLS} gap-1.5 items-center rounded-xl ${done ? "anim-flash" : ""}`}>
+      {lead}
+      {fixed !== undefined ? (
+        <span className="col-span-3 h-11 rounded-lg bg-zinc-800/60 flex items-center justify-center text-xs text-zinc-400 truncate px-2">{fixed}</span>
+      ) : (
+        <>
+          <WasInput value={row.weight} onChange={(v) => onVal({ weight: v })} was={wasOk?.weight || undefined} placeholder="кг" dim={done} label={`${what}: вес`} />
+          <WasInput value={row.reps} onChange={(v) => onVal({ reps: repsInput(v) })} was={wasOk?.reps || undefined} placeholder="повт" dim={done} label={`${what}: повторы`} />
+          <RpePick value={row.rpe} onChange={(v) => onVal({ rpe: v })} trainer={trainer} label={`${what}: RPE`} />
+        </>
+      )}
+      <button onClick={onTap} aria-pressed={done} aria-label={done ? `${what}: снять отметку` : `${what} выполнен`}
+        title={better ? "Больше, чем в прошлый раз" : undefined}
+        className={`h-11 w-11 rounded-xl flex items-center justify-center transition active:scale-95 ${done ? "bg-lime-400 text-zinc-950" : "bg-zinc-800 text-zinc-500"}`}>
+        {better ? <span key="pr" className="anim-pop inline-block text-xl leading-none">🏆</span>
+          : <Check size={20} strokeWidth={2.5} key={done ? "d" : "u"} className={done ? "anim-draw" : undefined} />}
+      </button>
+    </div>
+  );
+}
+
+/** Номер подхода слева в строке */
+export function SetNum({ n, current }: { n: number; current?: boolean }) {
+  return <span className={`text-center text-[13px] font-bold ${current ? "text-lime-400" : "text-zinc-500"}`}>{n}</span>;
+}
 
 /** Поле веса/повторов с «было» мелко под значением */
 function WasInput({ value, onChange, was, label, placeholder, dim }: { value: string; onChange: (v: string) => void; was?: string; label: string; placeholder: string; dim: boolean }) {
@@ -288,9 +327,7 @@ export function SupersetRounds({ title, color, items, labels, vals, meta, onSetV
         </p>
       </div>
 
-      <div className={`grid ${SUPERSET_COLS} gap-1.5 pl-[2.375rem] pr-3 pt-1 pb-0.5 border-t border-zinc-800 text-[11px] text-zinc-500 text-center`}>
-        <span /><span>Кг</span><span>Повт.</span><span>RPE</span><span />
-      </div>
+      <SetHead className="pl-[2.375rem] pr-3 pt-1 pb-0.5 border-t border-zinc-800" />
       {Array.from({ length: rounds }, (_, r) => {
         const open = named.filter((ex) => r < (vals[ex.id] || []).length && !meta[ex.id]?.setsDone?.[r]);
         return (
@@ -301,33 +338,11 @@ export function SupersetRounds({ title, color, items, labels, vals, meta, onSetV
               {named.map((ex) => {
                 const rows = vals[ex.id] || [];
                 if (r >= rows.length) return null;
-                const row = rows[r];
-                const isDone = meta[ex.id]?.setsDone?.[r] ?? false;
-                const was = prev[exKey(ex.name)]?.sets[r];
-                const wasOk = was && was.dir !== "skip" ? was : undefined;
-                const better = isDone && isSetBetter(row, was);
-                const label = labels[items.indexOf(ex)];
                 return (
-                  <div key={ex.id} className={`grid ${SUPERSET_COLS} gap-1.5 items-center`}>
-                    <span className="text-center text-[13px] font-bold" style={{ color }} title={ex.name}>{label}</span>
-                    {ex.kind === "functional" ? (
-                      <span className="col-span-3 h-11 rounded-lg bg-zinc-800/60 flex items-center justify-center text-xs text-zinc-400 truncate px-2">{[ex.duration, ex.weight].filter(Boolean).join(" · ") || "функц."}</span>
-                    ) : (
-                      <>
-                        <WasInput value={row.weight} onChange={(v) => onSetVal(ex.id, r, { weight: v })} was={wasOk?.weight || undefined} placeholder="кг" dim={isDone}
-                          label={`${ex.name}, подход ${r + 1}: вес`} />
-                        <WasInput value={row.reps} onChange={(v) => onSetVal(ex.id, r, { reps: repsInput(v) })} was={wasOk?.reps || undefined} placeholder="повт" dim={isDone}
-                          label={`${ex.name}, подход ${r + 1}: повторы`} />
-                        <RpePick value={row.rpe} onChange={(v) => onSetVal(ex.id, r, { rpe: v })} trainer={trainer} label={`${ex.name}, подход ${r + 1}: RPE`} />
-                      </>
-                    )}
-                    <button onClick={() => onTapSet(ex, r, rows.length)} aria-pressed={isDone} aria-label={isDone ? `${ex.name}: снять отметку с подхода ${r + 1}` : `${ex.name}: подход ${r + 1} выполнен`}
-                      title={better ? "Больше, чем в прошлый раз" : undefined}
-                      className={`h-11 w-11 rounded-xl flex items-center justify-center transition active:scale-95 ${isDone ? "bg-lime-400 text-zinc-950" : "bg-zinc-800 text-zinc-500"}`}>
-                      {better ? <span key="pr" className="anim-pop inline-block text-xl leading-none">🏆</span>
-                        : <Check size={20} strokeWidth={2.5} key={isDone ? "d" : "u"} className={isDone ? "anim-draw" : undefined} />}
-                    </button>
-                  </div>
+                  <SetRow key={ex.id} row={rows[r]} was={prev[exKey(ex.name)]?.sets[r]} done={meta[ex.id]?.setsDone?.[r] ?? false}
+                    lead={<span className="text-center text-[13px] font-bold" style={{ color }} title={ex.name}>{labels[items.indexOf(ex)]}</span>}
+                    onVal={(p) => onSetVal(ex.id, r, p)} onTap={() => onTapSet(ex, r, rows.length)} trainer={trainer} name={ex.name} n={r + 1}
+                    fixed={ex.kind === "functional" ? [ex.duration, ex.weight].filter(Boolean).join(" · ") || "функц." : undefined} />
                 );
               })}
               {/* Всё по плану — одна кнопка вместо галочки у каждого упражнения */}

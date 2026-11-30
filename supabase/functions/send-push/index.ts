@@ -66,7 +66,6 @@ Deno.serve(async (req: Request) => {
   // Определяем тип события
   const wasActive  = old.active_session?.status === "active";
   const isActive   = neo.active_session?.status === "active";
-  const isDone     = neo.active_session?.status === "done";
 
   let title: string | null = null;
   let body_text: string | null = null;
@@ -77,8 +76,9 @@ Deno.serve(async (req: Request) => {
     title     = "Reps — Тренировка началась";
     body_text = `${neo.name} начал тренировку`;
     tag       = `session-start-${neo.id}`;
-  } else if (wasActive && isDone) {
-    // Клиент завершил тренировку
+  } else if (wasActive && !isActive) {
+    // Клиент завершил тренировку (finish_client_session ставит active_session = null,
+    // а не status:"done", поэтому условие — «был active, стал не active»)
     title     = "Reps — Тренировка завершена";
     body_text = `${neo.name} завершил тренировку`;
     tag       = `session-done-${neo.id}`;

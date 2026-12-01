@@ -12,7 +12,7 @@ security definer
 set search_path to ''
 as $$
 begin
-  update clients set active_session = jsonb_build_object(
+  update public.clients set active_session = jsonb_build_object(
     'planId', p_plan_id, 'dayId', p_day_id, 'dayName', p_day_name,
     'startedAt', extract(epoch from now()) * 1000, 'status', 'active'
   ) where id = p_client_id and auth_user_id = auth.uid();

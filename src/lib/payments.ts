@@ -21,7 +21,7 @@ const DEFAULT_PACKAGE_TEMPLATES: Omit<PackageTemplate, "id">[] = [
 export async function fetchPackageTemplates(trainerId: string): Promise<PackageTemplate[]> {
   const { data, error } = await supabase.from("package_templates").select("id,name,sessions,price,discount,split").eq("trainer_id", trainerId).order("position");
   if (error) throw error;
-  const seededKey = `trainerhub-seeded-templates-${trainerId}`;
+  const seededKey = `reps-seeded-templates-${trainerId}`;
   if ((data ?? []).length === 0 && !localStorage.getItem(seededKey)) {
     localStorage.setItem(seededKey, "1");
     await Promise.all(DEFAULT_PACKAGE_TEMPLATES.map((t) => savePackageTemplate(trainerId, t)));

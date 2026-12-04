@@ -92,7 +92,7 @@ export default function PlanEditor({ planId, trainerId, clientId, onBack }: { pl
   }, [sessions, metrics]);
   const openExHistory = useCallback((name: string) => setHistoryFor(name), []);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(
-    () => { try { return JSON.parse(localStorage.getItem(`trainerhub-collapsed-${planId}`) || "{}"); } catch { return {}; } }
+    () => { try { return JSON.parse(localStorage.getItem(`reps-collapsed-${planId}`) || "{}"); } catch { return {}; } }
   );
   // Статус сохранения — настоящий, из очереди usePlan. Пока не всё ушло в базу,
   // закрытие вкладки предупреждает, а «Назад» сначала дожимает очередь и спрашивает.
@@ -108,7 +108,7 @@ export default function PlanEditor({ planId, trainerId, clientId, onBack }: { pl
     if (unsaved && !["idle", "saved"].includes(await settleSaves(1500)) && !(await ask("Есть несохранённые изменения. Выйти?", { ok: "Выйти", cancel: "Остаться", danger: true }))) return;
     onBack();
   };
-  const CLIP_KEY = "trainerhub-day-clipboard";
+  const CLIP_KEY = "reps-day-clipboard";
   const CLIP_TTL = 600_000; // 10 min
   const loadClip = (): { name: string; exercises: Day["exercises"] } | null => {
     try {
@@ -296,7 +296,7 @@ export default function PlanEditor({ planId, trainerId, clientId, onBack }: { pl
   // Ссылка должна быть стабильной: она уходит в мемоизированный ExerciseRow.
   const toggleCollapse = useCallback((id: string) => setCollapsed((c) => {
     const next = { ...c, [id]: !c[id] };
-    localStorage.setItem(`trainerhub-collapsed-${planId}`, JSON.stringify(next));
+    localStorage.setItem(`reps-collapsed-${planId}`, JSON.stringify(next));
     return next;
   }), [planId]);
   // По exKey: состояние строки не теряется, когда упражнение получает настоящий id

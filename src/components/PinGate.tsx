@@ -9,14 +9,14 @@ import { peekCache, signOutAndForget } from "../lib/offlineCache";
 // Разбор путей 1.15 (решение владельца): после верного PIN этот телефон 4 часа не спрашивает его
 // снова — ни после переключения на музыку, ни без сети (PIN проверяет сервер, без сети иначе не войти).
 const TRUST_MS = 4 * 60 * 60 * 1000;
-const trustKey = (id: string) => `trainerhub-pin-trust-${id}`;
+const trustKey = (id: string) => `reps-pin-trust-${id}`;
 const trusted = (id: string) => { try { return Number(localStorage.getItem(trustKey(id)) || 0) > Date.now(); } catch { return false; } };
 const trust = (id: string) => { try { localStorage.setItem(trustKey(id), String(Date.now() + TRUST_MS)); } catch { /* приватный режим — спросим в следующий раз */ } };
 
 // «Забыл PIN»: помечаем и выходим. После нового входа по паролю или ссылке (это сильнее PIN)
 // снимаем PIN — иначе человек снова упирался бы в PIN-экран. Снимаем, только если вход свежий:
 // одна пометка в хранилище без входа по паролю PIN не снимет.
-const resetKey = (id: string) => `trainerhub-pin-reset-${id}`;
+const resetKey = (id: string) => `reps-pin-reset-${id}`;
 const RESET_TTL = 24 * 60 * 60 * 1000;
 async function freshSignIn() {
   const { data } = await supabase.auth.getSession();

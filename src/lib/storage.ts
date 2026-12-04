@@ -83,7 +83,7 @@ export function removeKey(key: string, store: Storage = localStorage): void {
  * навсегда. Свёртки плана копятся по ключу на план и хранят идентификаторы давно
  * удалённых дней. За месяцы это растёт и не убирается.
  */
-const STAMP = "trainerhub-draft-stamps-v1";
+const STAMP = "reps-draft-stamps-v1";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export function touchDraft(prefix: string): void {

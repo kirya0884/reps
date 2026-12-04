@@ -41,7 +41,7 @@ const MAIL_SUBJECT = "Доступ в личный кабинет Reps";
 // Куда ведёт ссылка: только свои origin (иначе ссылку входа можно было бы увести на чужой сайт).
 // Адреса для разработки (localhost) — через секрет APP_ORIGINS, через запятую.
 const ALLOWED_ORIGINS = [
-  "https://trainerhub-uyf5.vercel.app",
+  "https://www.trainer-hub-online.ru", // по умолчанию — боевой сайт
   ...(Deno.env.get("APP_ORIGINS") ?? "").split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean),
 ];
 const pickOrigin = (raw: string) => {

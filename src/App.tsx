@@ -76,8 +76,8 @@ const TAB_DEFS: Record<TabKind, { label: string; icon: typeof Users }> = {
   trainerProfile: { label: "Профиль", icon: User },
 };
 const DEFAULT_TAB_ORDER: TabKind[] = ["dashboard", "clients", "plans", "calendar", "me", "trainerProfile"];
-const RECENT_KEY = "trainerhub-recent-clients-v1";
-const PINNED_KEY = "trainerhub-pinned-clients-v1";
+const RECENT_KEY = "reps-recent-clients-v1";
+const PINNED_KEY = "reps-pinned-clients-v1";
 // Задан ли PIN по сохранённой проверке доступа (форматы прежних версий — см. cachedAccessPin)
 const cachedHasPin = (): boolean => {
   const a = peekCache<AccessCache>("access")?.data;
@@ -93,8 +93,8 @@ const loadIds = (key: string): string[] => {
 };
 const saveIds = (key: string, ids: string[]) => { writeJson(key, ids); };
 
-const TAB_ORDER_KEY = "trainerhub-tab-order-v1";
-const TAB_HIDDEN_KEY = "trainerhub-tab-hidden-v1";
+const TAB_ORDER_KEY = "reps-tab-order-v1";
+const TAB_HIDDEN_KEY = "reps-tab-hidden-v1";
 // ponytail: порядок и видимость вкладок — личная настройка устройства, храним в localStorage, без бэкенда
 const loadTabOrder = (): TabKind[] => {
   const saved = readJson<TabKind[] | null>(TAB_ORDER_KEY, null);
@@ -353,7 +353,7 @@ export default function App() {
   // getItem возвращал '"light"', сравнение с "light" не проходило, и после
   // перезагрузки светлая тема слетала на тёмную.
   const [themeMode, setThemeMode] = useState<"dark" | "light">(
-    () => (readJson<string>("trainerhub-theme-v1", "dark") === "light" ? "light" : "dark")
+    () => (readJson<string>("reps-theme-v1", "dark") === "light" ? "light" : "dark")
   );
   // Порядок вкладок нижней панели; меняется стрелками в профиле тренера (раньше — перетаскиванием плиток)
   const [tabOrder, setTabOrder] = useState<TabKind[]>(loadTabOrder);
@@ -562,7 +562,7 @@ export default function App() {
   }, [showTabbar]);
   useEffect(() => {
     document.documentElement.classList.toggle("light-theme", themeMode === "light");
-    writeJson("trainerhub-theme-v1", themeMode);
+    writeJson("reps-theme-v1", themeMode);
   }, [themeMode]);
 
   if (legalSlug) return <Suspense fallback={<div className="min-h-screen bg-zinc-950" />}><LegalPage slug={legalSlug} onClose={closeLegal} /></Suspense>;

@@ -1,3 +1,5 @@
+// Первым: перенос старых ключей trainerhub-* → reps-* до чтения их модулями
+import "./lib/renameStorage";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";

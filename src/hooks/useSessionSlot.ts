@@ -10,7 +10,7 @@ import { cached, onRevalidate, releaseStale, staleAtOf } from "../lib/offlineCac
 import { useActiveWorkout } from "./useActiveWorkout";
 import { finishOrQueue, finishSummary } from "../lib/finishWorkout";
 import { feelingLabel } from "../components/FeelingScale";
-import { addSetRow, askUnmarked, askUntouched, confirmFinish, metaAfterRemove, resolveWorkoutDate } from "../components/SessionParts";
+import { addSetRow, askUnmarked, askUntouched, confirmFinish, metaAfterRemove, resolveWorkoutDate, useLiveDay } from "../components/SessionParts";
 import type { Day, Plan, Session } from "../types";
 import { notify } from "../lib/dialog";
 import { draftPrefix, readSlotDraft, type SlotDraft } from "../lib/slotDrafts";
@@ -47,6 +47,8 @@ export const buildMeta = (day: Day): Record<string, ExMeta> => {
  */
 // Черновики слотов — в lib/slotDrafts (App пишет их, не загружая этот модуль)
 export { readSlotDraft, writeSlotDraft, clearSlotDrafts, type SlotDraft } from "../lib/slotDrafts";
+
+const EMPTY_DAY: Day = { id: "", name: "", weekday: null, exercises: [] };
 
 export function useSessionSlot(clientId: string, trainerId: string, onFinished: () => void, groupId?: string, clientName?: string) {
   // Черновик читаем один раз при монтировании
@@ -126,7 +128,10 @@ export function useSessionSlot(clientId: string, trainerId: string, onFinished: 
   }, [planId, planKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickDay = (id: string) => { touched.current = true; setDayId(id); };
 
-  const day = plan?.days.find((d) => d.id === dayId) || null;
+  const planDay = plan?.days.find((d) => d.id === dayId) || null;
+  // П.1–2: порядок и замена на ходу — «живая» копия дня; черновик — у слота, по id дня
+  const liveDay = useLiveDay(planDay ?? EMPTY_DAY, groupId && planDay ? `${draftPrefix(groupId, clientId)}-${planDay.id}` : null);
+  const day = planDay ? liveDay.live : null;
 
   useEffect(() => {
     if (!day) return;
@@ -236,7 +241,7 @@ export function useSessionSlot(clientId: string, trainerId: string, onFinished: 
       const note = `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не выполнено: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`;
       // Д3: запись сессии, архивация дня, отметка в календаре и двойной гард
       // списания — всё в одной общей функции, а не копией на каждый экран.
-      const res = await finishOrQueue({ trainerId, clientId, planId: plan.id, day, metrics, note, session, membership, booking: prefer && { id: prefer.id, occDate: prefer.occDate }, planPatch: workoutPlanPatch(day, day, vals, m) });
+      const res = await finishOrQueue({ trainerId, clientId, planId: plan.id, day, metrics, note, session, membership, booking: prefer && { id: prefer.id, occDate: prefer.occDate }, planPatch: workoutPlanPatch(planDay ?? day, day, vals, m) });
       if (!res.queued) notify(`${clientName ? clientName + ": " : ""}${finishSummary(res)}`, res.skipped === "error" ? "error" : "info");
       setMembership(res.membership);
       setFinished(true);
@@ -253,6 +258,7 @@ export function useSessionSlot(clientId: string, trainerId: string, onFinished: 
     vals, meta, setVal, setMetaFor, toggleSetDone, openSets, addSet, removeSet,
     mood, setMood, wellbeing, setWellbeing, review, setReview, clientRating, setClientRating,
     doneEx, skippedEx, totalTonnage, finish,
+    moveEx: liveDay.move, canMoveEx: liveDay.canMove, replaceEx: liveDay.replace,
     last, lastApplied: !!beforeLast, applyLast, undoLast, prevByName,
   };
 }

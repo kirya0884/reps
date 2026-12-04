@@ -7,7 +7,9 @@ import { useScrollAnchor } from "../hooks/useScrollAnchor";
 import { useKeyboardViewport } from "../hooks/useKeyboardViewport";
 import { loadViewState, saveViewState } from "../lib/viewState";
 import { readSlotDraft, useSessionSlot, type ExMeta } from "../hooks/useSessionSlot";
-import { LastTimeBar, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, askSkip, canRemoveSet, canSkip, doneSets, ProgressBar, SkipButton, SkippedRow, skipPatch, tonnageOf } from "./SessionParts";
+import { ExerciseTools, LastTimeBar, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, askSkip, canRemoveSet, canSkip, doneSets, ProgressBar, SkippedRow, skipPatch, tonnageOf } from "./SessionParts";
+import LibraryModal from "./LibraryModal";
+import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
 import { useEffect, useState } from "react";
 import { GROUP_COLORS } from "../constants";
 import { FeelingScale } from "./FeelingScale";
@@ -93,6 +95,13 @@ function ClientSlot({ client, trainerId, groupId, active, onFinished, startRest,
     return Object.fromEntries([[exId, true], ...open.filter((k) => !hide.has(k)).map((k) => [k, true])]) as Record<string, boolean>;
   };
   const tap = (ex: Exercise, i: number, total: number) => { anchor(); tapSet(s, ex, i, total, startRest); setOpenDone(keepOpen(ex.id)); };
+  // П.1–2: порядок и замена на ходу (меню «⋯»), замена — из библиотеки тренера
+  const [replaceFor, setReplaceFor] = useState<string | null>(null);
+  const lib = useExerciseLibrary(trainerId);
+  const tools = (ex: Exercise, extra?: { replaces?: { label: string; onClick: () => void }[]; onSkip?: () => void; single?: boolean }) => (
+    <ExerciseTools onUp={s.canMoveEx(ex.id, -1) ? () => s.moveEx(ex.id, -1) : undefined} onDown={s.canMoveEx(ex.id, 1) ? () => s.moveEx(ex.id, 1) : undefined}
+      onReplace={extra?.single ? () => setReplaceFor(ex.id) : undefined} replaces={extra?.replaces} onSkip={extra?.onSkip} />
+  );
 
   return (
     <div className={active ? "space-y-2.5" : "hidden"}>
@@ -132,7 +141,8 @@ function ClientSlot({ client, trainerId, groupId, active, onFinished, startRest,
                 if (block.group && block.items.length > 1) return (
                   <SupersetRounds key={bi} title={`${supersetName(block.items.length)} ${block.group}`} color={GROUP_COLORS[block.group]}
                     prev={prevByName} items={block.items} labels={block.items.map((_, k) => exLabel(day, block.startIdx + k))} vals={vals} meta={meta}
-                    onSetVal={setVal} onTapSet={tap} trainer onNote={(id, note) => setMetaFor(id, { note })} />
+                    onSetVal={setVal} onTapSet={tap} trainer onNote={(id, note) => setMetaFor(id, { note })}
+                    tools={tools(block.items[0], { replaces: block.items.map((ex, k) => ({ label: exLabel(day, block.startIdx + k), onClick: () => setReplaceFor(ex.id) })) })} />
                 );
                 const cards = block.items.map((ex, k) => {
                   const idx = block.startIdx + k;
@@ -157,15 +167,15 @@ function ClientSlot({ client, trainerId, groupId, active, onFinished, startRest,
                   }
                   return (
                     <div key={ex.id} data-exid={ex.id} className={shell}>
-                      <div className="flex items-start justify-between gap-2 mb-1.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2 mb-1.5">
                         <div className="min-w-0 flex-1">
                           <h3 className="font-semibold leading-snug"><span className="text-lime-400 mr-1.5">{exLabel(day, idx)}</span>{ex.name || "—"}</h3>
                           <p className="text-xs text-zinc-500 mt-0.5">цель: {exSummary(ex)}{tonnage > 0 && <> · тоннаж <span className="text-orange-400">{fmtTonnage(tonnage)}</span></>}</p>
                           {md.done && <button onClick={() => setMetaFor(ex.id, { done: false })} className="text-xs text-zinc-500 underline underline-offset-2 py-1 hover:text-zinc-300 transition">Снять отметку</button>}
                         </div>
-                        {canSkip(md) && <SkipButton onClick={async () => { const note = await askSkip(ex.name, md.note); if (note !== null) setMetaFor(ex.id, skipPatch(note)); }} />}
                         <button onClick={() => { if (!md.done) setMetaFor(ex.id, { done: true }); setOpenDone((o) => ({ ...o, [ex.id]: false })); }}
                           className={`shrink-0 text-xs px-3 h-11 rounded-lg font-medium transition ${md.done ? "bg-lime-400/20 text-lime-400" : "bg-zinc-800 text-zinc-300 hover:text-zinc-100"}`}>{md.done ? "Свернуть" : "Готово"}</button>
+                        {tools(ex, { single: true, onSkip: canSkip(md) ? async () => { const note = await askSkip(ex.name, md.note); if (note !== null) setMetaFor(ex.id, skipPatch(note)); } : undefined })}
                       </div>
                       {ex.rest && <p className="text-xs text-zinc-500 mb-1.5 flex items-center gap-1"><Timer size={12} className="text-cyan-400" /> отдых между подходами: {ex.rest}</p>}
                       {ex.kind === "functional" ? (
@@ -208,6 +218,10 @@ function ClientSlot({ client, trainerId, groupId, active, onFinished, startRest,
             </>
           )}
         </>
+      )}
+    {replaceFor && (
+        <LibraryModal trainerId={trainerId} customNames={lib.customNames} addToLibrary={lib.addToLibrary} pickLabel="Заменить"
+          onPick={(name) => { s.replaceEx(replaceFor, name); setReplaceFor(null); }} onClose={() => setReplaceFor(null)} />
       )}
     </div>
   );

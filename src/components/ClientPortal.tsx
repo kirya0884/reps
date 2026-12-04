@@ -685,6 +685,7 @@ export default function ClientPortal({ client, onSwitchTrainer }: { client: port
       {activeSession && activeDay && (
         <ClientSessionView
           media={media}
+          trainerId={client.trainerId}
           minimized={sessionMinimized}
           onMinimize={() => setSessionMinimized(true)}
           onExpand={() => setSessionMinimized(false)}

@@ -13,4 +13,11 @@ export const draftPrefix =(groupId: string, clientId: string) => `th-gslot-${gro
 export const readSlotDraft = (groupId: string, clientId: string) => readJson<SlotDraft | null>(`${draftPrefix(groupId, clientId)}-vals`, null);
 /** Черновик слота заранее — так одиночная тренировка переходит в совместную без потери отметок */
 export const writeSlotDraft = (groupId: string, clientId: string, d: SlotDraft) => writeJson(`${draftPrefix(groupId, clientId)}-vals`, d);
-export const clearSlotDrafts = (groupId: string, clientIds: string[]) => clientIds.forEach((id) => removeKey(`${draftPrefix(groupId, id)}-vals`));
+export const clearSlotDrafts = (groupId: string, clientIds: string[]) => clientIds.forEach((id) => {
+  removeKey(`${draftPrefix(groupId, id)}-vals`);
+  // Порядок и замены упражнений слота (useLiveDay, ключ `<префикс>-<id дня>-day`)
+  const pre = `${draftPrefix(groupId, id)}-`;
+  const keys: string[] = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(pre) && k.endsWith("-day")) keys.push(k); } } catch { /* нет доступа к хранилищу */ }
+  keys.forEach((k) => removeKey(k));
+});

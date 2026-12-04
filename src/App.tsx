@@ -25,7 +25,7 @@ import SplashScreen from "./components/SplashScreen";
 import type { AccessCache, SelfClient } from "./lib/clientPortal";
 import TrainerPickScreen from "./components/TrainerPickScreen";
 import type { Sub } from "./components/ClientProfile";
-import { clearSlotDrafts, writeSlotDraft } from "./lib/slotDrafts";
+import { clearSlotDrafts, draftPrefix, writeSlotDraft } from "./lib/slotDrafts";
 import type { PickClient } from "./components/ClientPickModal";
 import { confirmEmptyMembership } from "./lib/clients";
 import { finishOrQueue, finishSummary } from "./lib/finishWorkout";
@@ -259,6 +259,9 @@ function ActiveWorkoutHost({ trainerId, accent, bookingsHook, reloadClients, cli
         // он откроется на том же плане и дне с теми же отметками
         const gid = String(Date.now()), me = person(active.clientId)!;
         writeSlotDraft(gid, active.clientId, { planId: active.planId, dayId: active.day.id, ...snap, finished: false });
+        // И порядок с заменами упражнений (useLiveDay): одиночная хранит их у дня, слот — у себя
+        const live = readJson<unknown>(`th-tsess-${active.day.id}-day`, null);
+        if (live) writeJson(`${draftPrefix(gid, active.clientId)}-${active.day.id}-day`, live);
         replace({ kind: "group", id: gid, clients: [asGroupClient({ id: me.id, name: me.name, color: me.color, remaining: me.remaining }), asGroupClient(c)] });
         return true;
       } : undefined}

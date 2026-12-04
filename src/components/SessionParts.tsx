@@ -412,8 +412,15 @@ export function liveDayOf(day: Day, d: LiveDraft | null): Day {
   return { ...day, exercises };
 }
 export function useLiveDay(day: Day, key: string | null) {
-  const [draft, setDraft] = useState<LiveDraft | null>(() => (key ? readJson<LiveDraft | null>(`${key}-day`, null) : null));
-  useEffect(() => { if (key) { if (draft) writeJson(`${key}-day`, draft); else removeKey(`${key}-day`); } }, [draft, key]);
+  const read = (k: string | null) => (k ? readJson<LiveDraft | null>(`${k}-day`, null) : null);
+  // Ключ меняется (в совместной тренировке выбрали другой день) — берём черновик того дня
+  const [st, setSt] = useState(() => ({ key, draft: read(key) }));
+  let draft = st.draft;
+  if (st.key !== key) { draft = read(key); setSt({ key, draft }); }
+  const setDraft = (d: LiveDraft | null) => {
+    setSt({ key, draft: d });
+    if (key) { if (d) writeJson(`${key}-day`, d); else removeKey(`${key}-day`); }
+  };
   const live = liveDayOf(day, draft);
   const base = (): LiveDraft => draft ?? { order: day.exercises.map((e) => e.id), names: {} };
   /** Сдвинуть блок с этим упражнением (одиночное или суперсет целиком) на одно место */

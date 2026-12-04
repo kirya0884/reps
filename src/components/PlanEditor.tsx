@@ -279,7 +279,8 @@ export default function PlanEditor({ planId, trainerId, clientId, onBack }: { pl
   // Д3: тренировка живёт на уровне приложения, поэтому запускаем её через контекст,
   // а прогресс перечитываем по сигналу — к моменту завершения этот экран мог быть закрыт.
   const workout = useActiveWorkout();
-  useEffect(() => onWorkoutFinished((pid) => { if (pid === planId) reloadProgress(); }), [planId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // П.3: тренировка записала результат в день плана — перечитываем и сам план
+  useEffect(() => onWorkoutFinished((pid) => { if (pid === planId) { reloadProgress(); reload(); } }), [planId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [showPlanMenu, setShowPlanMenu] = useState(false);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [addingSession, setAddingSession] = useState(false);

@@ -42,6 +42,46 @@ export const factSets = (rows: SetVal[], m: SetsMeta | undefined) =>
 /** Сохранённый подход — сделанный факт: не помечен done: false и не пустой */
 export const isFact = (r: SetVal) => r.done !== false && !!(r.weight || r.reps);
 
+/** Что меняется в упражнении плана после тренировки — аргумент RPC apply_workout_to_day */
+export type PlanExercisePatch = {
+  id: string; position?: number; name?: string; video?: string;
+  sets?: string; reps?: string; weight?: string; detailed?: boolean;
+  set_rows?: { weight: string; reps: string }[];
+};
+/**
+ * П.3 (05.12, владелец): результат тренировки меняет сам день плана.
+ * orig — день, как был в плане при старте; live — тот же день в тренировке (упражнения с теми
+ * же id, но порядок и названия могли поменять на ходу). Упражнение, где отмечен хоть один
+ * подход и оно не «не выполнено», получает подходы тренировки целиком: число, вес и повторы
+ * каждого (как стояли в полях к концу). Одинаковые подходы у простого упражнения — простая
+ * запись «N×повт · вес», иначе — по подходам. Нетронутые и пропущенные — без изменений
+ * значений; новый порядок и замена названия — у всех. Пустой массив — менять нечего.
+ */
+export function workoutPlanPatch(orig: Day, live: Day, vals: Record<string, SetVal[]>,
+  meta: Record<string, (SetsMeta & { skipped?: boolean }) | undefined>): PlanExercisePatch[] {
+  const origIds = orig.exercises.map((e) => e.id);
+  const liveIds = live.exercises.map((e) => e.id);
+  const reordered = origIds.length === liveIds.length && origIds.some((id, i) => id !== liveIds[i]);
+  const out: PlanExercisePatch[] = [];
+  live.exercises.forEach((ex, pos) => {
+    const o = orig.exercises.find((e) => e.id === ex.id);
+    if (!o) return;
+    const p: PlanExercisePatch = { id: ex.id };
+    if (reordered) p.position = pos;
+    if (ex.name !== o.name) { p.name = ex.name; p.video = ex.video ?? ""; }
+    const m = meta[ex.id];
+    const rows = (vals[ex.id] ?? []).map((r) => ({ weight: r.weight || "", reps: r.reps || "" }));
+    const touched = !!m && !m.skipped && (!!m.done || Object.values(m.setsDone ?? {}).some(Boolean));
+    if (touched && ex.kind !== "functional" && rows.length) {
+      const same = rows.every((r) => r.weight === rows[0].weight && r.reps === rows[0].reps);
+      if (same && !o.detailed) Object.assign(p, rowsSummary(rows));
+      else Object.assign(p, rowsSummary(rows), { detailed: true, set_rows: rows });
+    }
+    if (Object.keys(p).length > 1) out.push(p);
+  });
+  return out;
+}
+
 /** Общий хелпер: строит массив метрик из упражнений дня и сделанных подходов.
  *  Используется в SessionModal, GroupSessionModal и ClientSessionView. */
 export function buildMetrics(

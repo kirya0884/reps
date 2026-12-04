@@ -4,7 +4,8 @@ import { enqueue, isNetworkError, registerHandler } from "./outbox";
 import { notify } from "./dialog";
 import type { Membership } from "./clients";
 import { fetchProgress, logSession } from "./progress";
-import { isEmptyDay } from "./sessionUtils";
+import { isEmptyDay, type PlanExercisePatch } from "./sessionUtils";
+import { applyWorkoutToDay } from "./plans";
 import { chooseBlock } from "./blocks";
 import { notifyWorkoutFinished } from "./clientsBus";
 import type { Day, Metric, Session } from "../types";
@@ -20,7 +21,7 @@ const logKeyOf = (o: { clientId: string; planId: string; day: Day; session: Omit
 
 /** Какие шаги уже сделаны — хранится в очереди отправки, чтобы повтор их не повторял.
  *  sessionId — ключ от повторов записи; у записей из очереди версии до 31.10 его нет. */
-export interface FinishState { logged?: boolean; charge?: "skip" | "done" | { before: number }; sessionId?: string }
+export interface FinishState { logged?: boolean; charge?: "skip" | "done" | { before: number }; sessionId?: string; planApplied?: boolean }
 
 /**
  * Д3: единственное место, где завершается проведённая тренировка.
@@ -52,6 +53,8 @@ export async function finishWorkout(opts: {
   booking?: { id: string; occDate: string } | null;
   /** Блок, с которого списать (этап 11): выбран тренером до завершения; хранится и в очереди */
   blockId?: string;
+  /** П.3 (05.12): что записать в день плана — порядок, замена, подходы (workoutPlanPatch) */
+  planPatch?: PlanExercisePatch[];
 }, st: FinishState = {}, save: (s: FinishState) => void = () => {}): Promise<{ membership: Membership | null; charged: boolean; skipped?: SkipWhy }> {
   const { trainerId, clientId, planId, day, metrics, note, session } = opts;
   const put = (patch: FinishState) => { st = { ...st, ...patch }; save(st); };
@@ -67,6 +70,14 @@ export async function finishWorkout(opts: {
     if (!st.sessionId) put({ sessionId });
     if (!already) await logSession(planId, metrics, note, { ...session, dayId: day.id }, sessionId);
     put({ logged: true });
+  }
+
+  // П.3: результат — в день плана. Сеть — в очередь, как остальные шаги; отказ сервера
+  // (нет доступа, день удалён целиком) завершение не срывает — тренировка уже записана.
+  if (!st.planApplied && opts.planPatch?.length) {
+    try { await applyWorkoutToDay(day.id, opts.planPatch); }
+    catch (e) { if (isNetworkError(e)) throw e; console.error("[finishWorkout] план:", e); }
+    put({ planApplied: true });
   }
 
   // День больше не уходит в «Проведённые»: он остаётся в плане, а отметку

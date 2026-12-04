@@ -4,7 +4,7 @@ import * as clientsApi from "../lib/clients";
 import type { Membership, PlanListItem } from "../lib/clients";
 import { fmtDate, today } from "../lib/format";
 import * as plansApi from "../lib/plans";
-import { applyLastTime, buildMetrics, doneSets, factSets, itemRpe, lastFactsByName, lastTimeFor, nextDayOf, tonnageOf, type LastFact, type LastTime } from "../lib/sessionUtils";
+import { applyLastTime, buildMetrics, doneSets, factSets, itemRpe, lastFactsByName, lastTimeFor, nextDayOf, tonnageOf, workoutPlanPatch, type LastFact, type LastTime } from "../lib/sessionUtils";
 import { fetchProgressCached } from "../lib/progress";
 import { cached, onRevalidate, releaseStale, staleAtOf } from "../lib/offlineCache";
 import { useActiveWorkout } from "./useActiveWorkout";
@@ -236,7 +236,7 @@ export function useSessionSlot(clientId: string, trainerId: string, onFinished: 
       const note = `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не выполнено: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`;
       // Д3: запись сессии, архивация дня, отметка в календаре и двойной гард
       // списания — всё в одной общей функции, а не копией на каждый экран.
-      const res = await finishOrQueue({ trainerId, clientId, planId: plan.id, day, metrics, note, session, membership, booking: prefer && { id: prefer.id, occDate: prefer.occDate } });
+      const res = await finishOrQueue({ trainerId, clientId, planId: plan.id, day, metrics, note, session, membership, booking: prefer && { id: prefer.id, occDate: prefer.occDate }, planPatch: workoutPlanPatch(day, day, vals, m) });
       if (!res.queued) notify(`${clientName ? clientName + ": " : ""}${finishSummary(res)}`, res.skipped === "error" ? "error" : "info");
       setMembership(res.membership);
       setFinished(true);

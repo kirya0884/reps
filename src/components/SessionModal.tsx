@@ -11,7 +11,7 @@ import { GROUP_COLORS } from "../constants";
 import { FeelingScale, feelingLabel } from "./FeelingScale";
 import { RestBar, fmtClock, useRestTimer } from "./RestTimer";
 import { LastTimeBar, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, addSetRow, askSkip, askUnmarked, askUntouched, canRemoveSet, canSkip, ProgressBar, SkipButton, SkippedRow, skipPatch, confirmFinish, metaAfterRemove, resolveWorkoutDate, tonnageOf } from "./SessionParts";
-import { applyLastTime, buildMetrics, doneSets, exKey, factSets, itemRpe, lastFactsByName, lastTimeFor, type LastFact, type LastTime } from "../lib/sessionUtils";
+import { applyLastTime, buildMetrics, doneSets, exKey, factSets, itemRpe, lastFactsByName, lastTimeFor, workoutPlanPatch, type LastFact, type LastTime, type PlanExercisePatch } from "../lib/sessionUtils";
 import { fetchProgressCached } from "../lib/progress";
 import { onRevalidate, releaseStale, staleAtOf } from "../lib/offlineCache";
 import { fmtDate, fmtSet, parseRest, today, repsInput } from "../lib/format";
@@ -55,7 +55,7 @@ export type SessionSnapshot = { vals: Record<string, SetVal[]>; meta: Record<str
 export default function SessionModal({ day, planId, who, addCandidates, onAddClient, onFinish, onClose }: {
   day: Day; planId?: string; who?: PillPerson;
   /** «+ подопечный»: кого можно добавить и что сделать (true — переход состоялся) */
-  addCandidates?: PickClient[]; onAddClient?: (c: PickClient, snap: SessionSnapshot) => Promise<boolean>; onFinish: (metrics: Omit<Metric, "id">[], note: string, session: Omit<Session, "id">) => void | Promise<void>; onClose: () => void;
+  addCandidates?: PickClient[]; onAddClient?: (c: PickClient, snap: SessionSnapshot) => Promise<boolean>; onFinish: (metrics: Omit<Metric, "id">[], note: string, session: Omit<Session, "id">, planPatch: PlanExercisePatch[]) => void | Promise<void>; onClose: () => void;
 }) {
   const SK = `th-tsess-${day.id}`;
   // А3: раньше сбой записи черновика глушился catch {} — тренер терял введённое молча
@@ -227,7 +227,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
     });
     const session: Omit<Session, "id"> = { date, dayName: day.name, mood, wellbeing, review: review.trim(), clientRating, done, total: day.exercises.length, fromClient: false, items };
     try {
-      await Promise.resolve(onFinish(metrics, `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не выполнено: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`, session));
+      await Promise.resolve(onFinish(metrics, `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не выполнено: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`, session, workoutPlanPatch(day, day, vals, m)));
       clearPersist();
       onClose();
     } catch (e) {

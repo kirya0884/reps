@@ -261,10 +261,10 @@ function ActiveWorkoutHost({ trainerId, accent, bookingsHook, reloadClients, cli
         replace({ kind: "group", id: gid, clients: [asGroupClient({ id: me.id, name: me.name, color: me.color, remaining: me.remaining }), asGroupClient(c)] });
         return true;
       } : undefined}
-      onFinish={async (metrics, note, session) => {
+      onFinish={async (metrics, note, session, planPatch) => {
         const r = await finishOrQueue({
           trainerId, clientId: active.clientId, planId: active.planId,
-          day: active.day, metrics, note, session, booking: active.booking,
+          day: active.day, metrics, note, session, booking: active.booking, planPatch,
         });
         // Разбор путей 4.2: записано ли и списано ли. Ушла в очередь — об этом уже сказала очередь.
         // Этап 12: удачное завершение — экран-итог; проблема со списанием — по-прежнему сообщение

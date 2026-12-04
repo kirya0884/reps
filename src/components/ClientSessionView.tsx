@@ -5,7 +5,7 @@ import { readJson, removeKey, touchDraft, writeJson } from "../lib/storage";
 import { useEffect, useRef, useState } from "react";
 import { useScrollLock } from "../lib/scrollLock";
 import { fmtSet, parseRest, today, repsInput } from "../lib/format";
-import { buildMetrics, factSets, itemRpe } from "../lib/sessionUtils";
+import { buildMetrics, factSets, itemRpe, workoutPlanPatch, type PlanExercisePatch } from "../lib/sessionUtils";
 import { GROUP_COLORS } from "../constants";
 import { FeelingScale } from "./FeelingScale";
 import { RestBar, fmtClock, useRestTimer } from "./RestTimer";
@@ -65,7 +65,7 @@ export default function ClientSessionView({ day, startedAt, onFinish, onCancel, 
   lastTime?: LastTime | null;
   /** «было» у подходов — прошлый результат каждого упражнения */
   prevByName?: Record<string, LastFact>;
-  onFinish: (metrics: Omit<Metric, "id">[], session: Omit<Session, "id">) => void;
+  onFinish: (metrics: Omit<Metric, "id">[], session: Omit<Session, "id">, planPatch: PlanExercisePatch[]) => void;
   onCancel: () => void;
   accent?: string;
   onProgress?: (p: Record<string, { done: boolean; setsDone?: Record<number, boolean>; note?: string }>) => void;
@@ -177,7 +177,7 @@ export default function ClientSessionView({ day, startedAt, onFinish, onCancel, 
   useScrollLock(!minimized);
   const [step, setStep] = useState<"training" | "feedback">("training");
   const [submitting, setSubmitting] = useState(false);
-  const [draft, setDraft] = useState<{ metrics: Omit<Metric, "id">[]; session: Omit<Session, "id"> } | null>(null);
+  const [draft, setDraft] = useState<{ metrics: Omit<Metric, "id">[]; session: Omit<Session, "id">; planPatch?: PlanExercisePatch[] } | null>(null);
   const [mood, setMood] = useState(0);
   const [wellbeing, setWellbeing] = useState(0);
   const [review, setReview] = useState("");
@@ -210,7 +210,7 @@ export default function ClientSessionView({ day, startedAt, onFinish, onCancel, 
       return { name: ex.name, effort: 0, rpe: itemRpe(actualSets), note: m[ex.id]?.note || "", actualSets, plannedSets, plannedSummary, ...(m[ex.id]?.skipped ? { skipped: true } : {}) };
     });
     const session: Omit<Session, "id"> = { date: today(), dayName: day.name, mood: 0, wellbeing: 0, clientRating: 0, review: "", done, total: day.exercises.length, fromClient: true, items };
-    setDraft({ metrics, session });
+    setDraft({ metrics, session, planPatch: workoutPlanPatch(day, day, vals, m) });
     setStep("feedback");
   };
 
@@ -218,7 +218,7 @@ export default function ClientSessionView({ day, startedAt, onFinish, onCancel, 
     if (!draft || submitting) return;
     setSubmitting(true);
     try {
-      await Promise.resolve(onFinish(draft.metrics, { ...draft.session, mood, wellbeing, clientRating: mood, review }));
+      await Promise.resolve(onFinish(draft.metrics, { ...draft.session, mood, wellbeing, clientRating: mood, review }, draft.planPatch ?? []));
       // Отправлено или надёжно лежит в очереди досылки — черновик больше не нужен
       removeKey(`${SK}-vals`);
       removeKey(`${SK}-meta`);

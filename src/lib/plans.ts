@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { cached } from "./offlineCache";
 import { fetchAllIn } from "./fetchAll";
 import type { Mesocycle, Plan, Exercise, SetRow } from "../types";
+import type { PlanExercisePatch } from "./sessionUtils";
 
 // ponytail: построчный CRUD без батчинга — для размеров планов тренера (десятки дней/упражнений) этого достаточно
 
@@ -134,6 +135,14 @@ export function setSetRows(exerciseId: string, rows: SetRow[]): Promise<void> {
   const next = prev.catch(() => {}).then(run);
   _srQ.set(exerciseId, next);
   return next;
+}
+
+// П.3 (05.12): результат проведённой тренировки — в день плана (порядок, замена, подходы).
+// Одна транзакция на сервере; зовут и тренер, и клиент (у клиента на план только чтение).
+export async function applyWorkoutToDay(dayId: string, exercises: PlanExercisePatch[]): Promise<void> {
+  if (!exercises.length) return;
+  const { error } = await supabase.rpc("apply_workout_to_day", { p_day_id: dayId, p_exercises: exercises });
+  if (error) throw error;
 }
 
 // ── Мезоциклы ──

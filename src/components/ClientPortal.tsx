@@ -696,11 +696,11 @@ export default function ClientPortal({ client, onSwitchTrainer }: { client: port
           // Начатая без сервера: на сервере ещё может «идти» прошлая — её прогресс не перетираем
           onProgress={(p) => activeSession.offlineStart ? undefined : portalApi.updateSessionProgress(client.id, p).catch((e) => console.error("[ClientPortal] прогресс тренировки не ушёл тренеру:", e))}
           onCancel={async () => { try { if (!activeSession.offlineStart) await portalApi.cancelSession(client.id); } catch (e) { console.error("[ClientPortal] cancelSession:", e); } finally { setActiveSession(null); setSessionMinimized(false); } }}
-          onFinish={async (metrics, session) => {
+          onFinish={async (metrics, session, planPatch) => {
             try {
               const { queued } = await portalApi.finishClientOrQueue({
                 clientId: client.id, trainerId: client.trainerId, planId: activeSession.planId, dayId: activeSession.dayId,
-                dayName: activeSession.dayName, metrics, session, offlineStart: activeSession.offlineStart,
+                dayName: activeSession.dayName, metrics, session, offlineStart: activeSession.offlineStart, planPatch,
               });
               // Сразу, не дожидаясь эффекта: выгрузи iOS приложение сейчас — тренировка, уже стоящая
               // в очереди, не поднялась бы снова как идущая (второе «Завершить» списало бы дважды)
@@ -711,6 +711,8 @@ export default function ClientPortal({ client, onSwitchTrainer }: { client: port
                 // Этап 12: экран-итог с числами и салютом
                 celebrate({ ...statsOf(session), title: "Тренировка завершена", sub: activeSession.dayName, accent: profile.accentColor });
                 await progressHook.reload().catch((err) => console.error("[ClientPortal] reload:", err));
+                // П.3: результат записан и в день плана — перечитываем план
+                planHook.reload();
               }
               setActiveSession(null);
               setSessionMinimized(false);

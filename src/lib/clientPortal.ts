@@ -8,6 +8,8 @@ import { fetchProgress, logWorkout } from "./progress";
 import { fetchAll, fetchAllIn } from "./fetchAll";
 import { upgradeLime } from "./brand";
 import { patchCache } from "./offlineCache";
+import { applyWorkoutToDay } from "./plans";
+import type { PlanExercisePatch } from "./sessionUtils";
 
 export interface SelfClient {
   id: string; trainerId: string; name: string; color: string; goal: string;
@@ -199,9 +201,11 @@ async function findClientBooking(trainerId: string, clientId: string, dayName: s
 export type ClientFinishJob = {
   clientId: string; trainerId: string; planId: string; dayId: string; dayName: string;
   metrics: Omit<Metric, "id">[]; session: Omit<Session, "id">; offlineStart?: boolean;
+  /** П.3 (05.12): результат тренировки — в день плана (workoutPlanPatch) */
+  planPatch?: PlanExercisePatch[];
 };
 // sessionId — ключ от повторов записи (log_workout); у записей из очереди версии до 31.10 его нет
-type ClientFinishState = { started?: boolean; logged?: boolean; finished?: boolean; sessionId?: string };
+type ClientFinishState = { started?: boolean; logged?: boolean; finished?: boolean; sessionId?: string; planApplied?: boolean };
 
 async function runClientFinish(job: ClientFinishJob, st: ClientFinishState, save: (s: ClientFinishState) => void, retry: boolean) {
   const put = (p: ClientFinishState) => { st = { ...st, ...p }; save(st); };
@@ -219,6 +223,12 @@ async function runClientFinish(job: ClientFinishJob, st: ClientFinishState, save
     // пересозданный откатом день сервер (log_workout) запишет как «без дня», запись не упадёт
     if (!already) await logClientSession(sessionId, job.planId, job.metrics, { ...s, dayId: s.dayId ?? job.dayId });
     put({ logged: true });
+  }
+  // П.3: результат — в день плана. Отказ сервера (день скрыли, удалили) завершение не срывает
+  if (!st.planApplied && job.planPatch?.length) {
+    try { await applyWorkoutToDay(job.dayId, job.planPatch); }
+    catch (e) { if (isNetworkError(e)) throw e; console.error("[clientFinish] план:", e); }
+    put({ planApplied: true });
   }
   if (!st.finished) {
     let stillOn = true;

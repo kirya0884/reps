@@ -190,7 +190,7 @@ export default function ClientSessionView({ day, startedAt, onFinish, onCancel, 
     if (finishing.current) return;
     finishing.current = true;
     // Есть заполненные, но не отмеченные подходы — спросить; закрыли окно — остаёмся в тренировке
-    // Упражнения совсем без отметок — отметить «не сделано»?
+    // Упражнения совсем без отметок — отметить «не выполнено»?
     let m1: Record<string, ExMeta> | null = null;
     const m = await askUnmarked(day, vals, meta, true).then((r) => (m1 = r) && askUntouched(day, r, true)).finally(() => { finishing.current = false; });
     if (!m) { if (m1 && m1 !== meta) setMeta(m1); return; }
@@ -300,7 +300,7 @@ export default function ClientSessionView({ day, startedAt, onFinish, onCancel, 
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-bold truncate">{day.name}</h2>
-            <p className="text-sm text-zinc-500 mt-0.5"><span className="font-mono font-bold text-base text-lime-400 mr-2"><SessionTimer startedAt={startedAt} /></span>{doneEx} из {day.exercises.length} упр.{skippedEx > 0 && <span className="text-red-400"> · {skippedEx} не сделано</span>}</p>
+            <p className="text-sm text-zinc-500 mt-0.5"><span className="font-mono font-bold text-base text-lime-400 mr-2"><SessionTimer startedAt={startedAt} /></span>{doneEx} из {day.exercises.length} упр.{skippedEx > 0 && <span className="text-red-400"> · {skippedEx} не выполнено</span>}</p>
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <button onClick={() => onMinimize?.()} className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-zinc-800 text-zinc-400" title="Свернуть" aria-label="Свернуть"><Minimize2 size={20} /></button>

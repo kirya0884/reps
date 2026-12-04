@@ -212,7 +212,7 @@ export function useSessionSlot(clientId: string, trainerId: string, onFinished: 
       if (!(await confirmFinish(day, date, plan.id, sessions))) return;
       // Есть заполненные, но не отмеченные подходы — спросить; закрыли окно — ничего не пишем
       const m1 = await askUnmarked(day, vals, meta);
-      // Упражнения совсем без отметок — отметить «не сделано»?
+      // Упражнения совсем без отметок — отметить «не выполнено»?
       const m = m1 && await askUntouched(day, m1);
       if (!m) { if (m1 && m1 !== meta) setMeta(m1); return; }
       if (m !== meta) setMeta(m);
@@ -233,7 +233,7 @@ export function useSessionSlot(clientId: string, trainerId: string, onFinished: 
         date, dayName: day.name, dayId: day.id, mood, wellbeing, review: review.trim(), clientRating,
         done, total: day.exercises.length, fromClient: false, items,
       };
-      const note = `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не сделано: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`;
+      const note = `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не выполнено: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`;
       // Д3: запись сессии, архивация дня, отметка в календаре и двойной гард
       // списания — всё в одной общей функции, а не копией на каждый экран.
       const res = await finishOrQueue({ trainerId, clientId, planId: plan.id, day, metrics, note, session, membership, booking: prefer && { id: prefer.id, occDate: prefer.occDate } });

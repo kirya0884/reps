@@ -32,7 +32,7 @@ import { addDays, fmtDate, fmtSet, today as todayFn } from "../lib/format";
 import { notifyLowBalance, notifyRenewalSoon, notifyUpcomingBooking } from "../lib/notify";
 import { supabase } from "../lib/supabase";
 import ClientSessionView from "./ClientSessionView";
-import { fmtRpe, isFact, isSessionOfDay, skippedCount, lastFactsByName, lastTimeFor, nextDayOf, weeksStreak } from "../lib/sessionUtils";
+import { fmtRpe, isFact, isSessionOfDay, itemStatusIn, skippedCount, lastFactsByName, lastTimeFor, nextDayOf, weeksStreak } from "../lib/sessionUtils";
 import { SkeletonRows } from "./Skeleton";
 import { ask, notify } from "../lib/dialog";
 import { flushOutbox, isNetworkError } from "../lib/outbox";
@@ -603,8 +603,8 @@ export default function ClientPortal({ client, onSwitchTrainer }: { client: port
                               const hasActual = facts.length > 0;
                               return (
                                 <div key={idx} className="bg-zinc-900 rounded-xl px-3 py-2 text-xs space-y-1">
-                                  {item.skipped
-                                    ? <p className="font-medium text-sm text-zinc-400 flex items-center gap-1.5"><span className="text-red-400" aria-hidden>✕</span><span className="line-through">{item.name}</span><span className="text-xs text-red-400 no-underline">не сделано</span></p>
+                                  {itemStatusIn(s, item) === "skipped"
+                                    ? <p className="font-medium text-sm text-zinc-400 flex items-center gap-1.5"><span className="text-red-400" aria-hidden>✕</span><span className="line-through">{item.name}</span><span className="text-xs text-red-400 no-underline">не выполнено</span></p>
                                     : <p className="font-medium text-sm text-zinc-200">{item.name}</p>}
                                   {item.plannedSummary && (
                                     <p className="text-zinc-500">План: {item.plannedSummary}</p>

@@ -1,5 +1,5 @@
 import type { Session } from "../types";
-import { isFact, itemStatus, tonnageOf } from "./sessionUtils";
+import { isFact, itemStatus, itemStatusIn, tonnageOf } from "./sessionUtils";
 
 // Этап 12: экран-итог после тренировки (вместо короткого сообщения). Рисует WorkoutDone,
 // подключённый в main.tsx рядом с DialogHost.
@@ -23,7 +23,7 @@ export function statsOf(session: Omit<Session, "id">) {
   const items = session.items ?? [];
   const sets = items.reduce((n, it) => n + (it.actualSets ?? []).filter(isFact).length, 0);
   const tonnage = Math.round(items.reduce((t, it) => t + tonnageOf((it.actualSets ?? []).filter(isFact)), 0));
-  const skipped = items.filter((it) => it.skipped).map((it) => ({ name: it.name, note: it.note || "" }));
+  const skipped = items.filter((it) => itemStatusIn(session, it) === "skipped").map((it) => ({ name: it.name, note: it.note || "" }));
   const partial = items.filter((it) => itemStatus(it) === "partial").length;
   return { sets, tonnage, exercises: session.done ?? 0, total: session.total ?? items.length, skipped, partial };
 }

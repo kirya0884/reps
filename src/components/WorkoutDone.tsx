@@ -51,7 +51,7 @@ function DoneScreen({ s }: { s: DoneStats }) {
         {(!!s.skipped?.length || !!s.partial) && (
           <div className="anim-rise mt-3 text-left space-y-1.5" style={{ animationDelay: "240ms" }}>
             <div className="flex flex-wrap gap-1.5 justify-center">
-              {!!s.skipped?.length && <span className="text-xs font-semibold rounded-lg px-2 py-1 bg-red-400/15 text-red-400">{s.skipped.length} не сделано</span>}
+              {!!s.skipped?.length && <span className="text-xs font-semibold rounded-lg px-2 py-1 bg-red-400/15 text-red-400">{s.skipped.length} не выполнено</span>}
               {!!s.partial && <span className="text-xs font-semibold rounded-lg px-2 py-1 bg-amber-400/15 text-amber-400">{s.partial} частично</span>}
             </div>
             {s.skipped?.map((x, i) => (

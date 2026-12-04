@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { usePrintBrand, PrintTopBar } from "./PrintTopBar";
 import * as clientsApi from "../lib/clients";
 import { fetchClientSessionsSummary } from "../lib/progress";
+import { skippedCount } from "../lib/sessionUtils";
 import { BODY_METRICS } from "../constants";
 import { useScrollLock } from "../lib/scrollLock";
 import type { Measurement } from "../lib/clients";
@@ -74,7 +75,7 @@ export default function ClientProgressPrintView({ clientId, planIds, clientName,
                   <tr key={s.id} className="border-b border-zinc-100">
                     <td className="py-1 pr-2 text-zinc-500 whitespace-nowrap">{s.date}</td>
                     <td className="py-1 pr-2 font-medium">{s.dayName || "—"}</td>
-                    <td className="py-1 pr-2 text-zinc-600 whitespace-nowrap">{s.done}/{s.total} выполнено{(s.items ?? []).some((i) => i.skipped) ? `, не сделано: ${(s.items ?? []).filter((i) => i.skipped).length}` : ""}</td>
+                    <td className="py-1 pr-2 text-zinc-600 whitespace-nowrap">{s.done}/{s.total} выполнено{skippedCount(s) ? `, не выполнено: ${skippedCount(s)}` : ""}</td>
                     <td className="py-1 text-zinc-500">{s.review}</td>
                   </tr>
                 ))}

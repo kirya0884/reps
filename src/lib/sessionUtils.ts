@@ -124,7 +124,15 @@ export function itemStatus(it: Pick<SessionItem, "skipped" | "actualSets" | "pla
   const plan = it.plannedSets?.length ?? 0;
   return plan && f < plan ? "partial" : "done";
 }
-export const skippedCount = (s: Pick<Session, "items">) => (s.items ?? []).filter((i) => i.skipped).length;
+/** Статус упражнения внутри записанной тренировки. П.6 (05.12): упражнение без единого
+ *  сделанного подхода в тренировке, где что-то сделано, — тоже «не выполнено» (так видны
+ *  старые записи, сохранённые «как есть», напр. 2.12 — 2 из 5 без отметок у остальных). */
+export function itemStatusIn(s: Pick<Session, "items">, it: Pick<SessionItem, "skipped" | "actualSets" | "plannedSets">): ItemStatus {
+  const st = itemStatus(it);
+  return st === "none" && (s.items ?? []).some((x) => (x.actualSets ?? []).some(isFact)) ? "skipped" : st;
+}
+/** Сколько упражнений тренировки не выполнено (отмечено или без единого подхода) */
+export const skippedCount = (s: Pick<Session, "items">) => (s.items ?? []).filter((i) => itemStatusIn(s, i) === "skipped").length;
 
 /** Копия проведённого дня: вес — фактический из тренировки (последний сделанный), подходы и
  *  повторы — как в плане. Строки «разных подходов» берут вес своего подхода, лишние — последний. */

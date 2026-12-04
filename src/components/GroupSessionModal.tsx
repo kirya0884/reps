@@ -332,7 +332,7 @@ function SetRowsFor({ name, color, ex, slot, startRest }: {
       <span className="w-1.5 h-4 rounded-full shrink-0" style={{ background: color }} />
       <CircleX size={15} className="text-red-400 shrink-0" />
       <span className="text-sm text-zinc-400 line-through min-w-0 truncate">{name}</span>
-      <span className="text-xs text-red-400 min-w-0 truncate">{md.note || "не сделано"}</span>
+      <span className="text-xs text-red-400 min-w-0 truncate">{md.note || "не выполнено"}</span>
       <button onClick={() => slot.setMetaFor(ex.id, { skipped: false })} className="ml-auto shrink-0 rounded-lg px-3 h-11 text-xs font-medium bg-zinc-800 text-zinc-300">Вернуть</button>
     </div>
   );
@@ -341,7 +341,7 @@ function SetRowsFor({ name, color, ex, slot, startRest }: {
       <div className="flex items-center gap-2 mb-1.5">
         <span className="w-1.5 h-4 rounded-full shrink-0" style={{ background: color }} />
         <span className="text-sm font-semibold text-zinc-200 min-w-0 truncate">{name}</span>
-        {canSkip(md) && <button onClick={async () => { const note = await askSkip(ex.name, md.note); if (note !== null) slot.setMetaFor(ex.id, skipPatch(note)); }} aria-label={`${name}: не сделано`}
+        {canSkip(md) && <button onClick={async () => { const note = await askSkip(ex.name, md.note); if (note !== null) slot.setMetaFor(ex.id, skipPatch(note)); }} aria-label={`${name}: не выполнено`}
           className="ml-auto shrink-0 w-11 h-11 rounded-lg bg-zinc-800 text-red-300 flex items-center justify-center"><X size={16} /></button>}
         <button onClick={() => slot.setMetaFor(ex.id, { done: !md.done })}
           className={`${canSkip(md) ? "" : "ml-auto "}shrink-0 flex items-center gap-1 rounded-lg px-3 h-11 text-xs font-medium transition ${

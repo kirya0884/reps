@@ -81,17 +81,17 @@ export async function confirmFinish(day: Day, date: string, planId: string | und
 export async function askUnmarked<M extends { done: boolean; skipped?: boolean; setsDone?: Record<number, boolean> }>(
   day: Day, vals: Record<string, SetVal[]>, meta: Record<string, M>, client = false,
 ): Promise<Record<string, M> | null> {
-  // У тренера «заполнен» — есть вес или повторы (нужно для внесения задним числом).
-  // У клиента — только подход, который он менял сам: отличается от плана или стоит RPE;
-  // нетронутые плановые подходы — не факт, о них не спрашиваем.
+  // «Заполнен» — подход, который меняли руками: отличается от плана или стоит RPE.
+  // Нетронутые плановые подходы — не факт, о них не спрашиваем. 05.12: раньше у тренера
+  // «заполненным» считался любой подход с весом — а поля заранее заполнены планом, и вопрос
+  // перечислял все упражнения; «Сохранить как есть» терял введённые без галочек веса (п.3).
   const filled = (ex: Exercise, r: SetVal, i: number) => {
     if (!(r.weight || r.reps)) return false;
-    if (!client) return true;
     const p = ex.detailed && ex.setRows?.length ? ex.setRows[i] : { weight: ex.weight, reps: ex.reps };
     return !!r.rpe || !p || r.weight !== (p.weight || "") || r.reps !== (p.reps || "");
   };
   const open = day.exercises
-    // «Не сделано» — не спрашиваем: иначе «Отметить» засчитало бы его подходы сделанными
+    // «Не выполнено» — не спрашиваем: иначе «Отметить» засчитало бы его подходы сделанными
     .filter((ex) => ex.name && ex.kind !== "functional" && meta[ex.id] && !meta[ex.id].done && !meta[ex.id].skipped)
     .map((ex) => ({ ex, idx: (vals[ex.id] ?? []).flatMap((r, i) => (filled(ex, r, i) && !meta[ex.id].setsDone?.[i] ? [i] : [])) }))
     .filter((x) => x.idx.length);
@@ -117,7 +117,7 @@ export async function askUnmarked<M extends { done: boolean; skipped?: boolean; 
   return next;
 }
 
-// ── «Не сделано» ──
+// ── «Не выполнено» ──
 // Упражнение, которое пропустили (больно, не успели, нет снаряда), отмечается явно — красным
 // крестиком в итоге и истории, а не выглядит забытыми галочками. Причина — в заметке упражнения.
 // Отметить можно, пока не отмечен ни один подход: сделал часть — это «частично», а не пропуск.
@@ -125,12 +125,12 @@ type SkipMeta = { done: boolean; note: string; setsDone?: Record<number, boolean
 export const canSkip = (m?: SkipMeta) => !!m && !m.done && !m.skipped && !Object.values(m.setsDone ?? {}).some(Boolean);
 /** Спросить причину; отмена — null (ничего не меняем) */
 export async function askSkip(name: string, note: string): Promise<string | null> {
-  const r = await askInput(`«${name}» — не сделано`, [{ key: "note", label: "Причина (можно пропустить)", value: note, placeholder: "Например, болит колено" }], { ok: "Не сделано", cancel: "Отмена" });
+  const r = await askInput(`«${name}» — не выполнено`, [{ key: "note", label: "Причина (можно пропустить)", value: note, placeholder: "Например, болит колено" }], { ok: "Не выполнено", cancel: "Отмена" });
   return r ? r.note.trim() : null;
 }
 export const skipPatch = (note: string) => ({ skipped: true, done: false, setsDone: {}, note });
 export function SkipButton({ onClick }: { onClick: () => void }) {
-  return <button onClick={onClick} className="text-xs px-3 h-11 rounded-lg font-medium bg-zinc-800 text-red-300 hover:text-red-200 transition flex items-center gap-1"><X size={14} /> Не сделано</button>;
+  return <button onClick={onClick} className="text-xs px-3 h-11 rounded-lg font-medium bg-zinc-800 text-red-300 hover:text-red-200 transition flex items-center gap-1"><X size={14} /> Не выполнено</button>;
 }
 /** Свёрнутая карточка пропущенного упражнения: красный крестик, причина, «Вернуть» */
 export function SkippedRow({ label, name, note, onUndo, exId }: { label: string; name: string; note?: string; onUndo: () => void; exId?: string }) {
@@ -139,7 +139,7 @@ export function SkippedRow({ label, name, note, onUndo, exId }: { label: string;
       <CircleX size={18} className="text-red-400 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block font-semibold truncate text-zinc-400"><span className="text-zinc-500 mr-1.5">{label}</span><span className="line-through">{name || "—"}</span></span>
-        <span className="block text-xs text-red-400 truncate">не сделано{note ? ` · ${note}` : ""}</span>
+        <span className="block text-xs text-red-400 truncate">не выполнено{note ? ` · ${note}` : ""}</span>
       </span>
       <button onClick={onUndo} className="h-11 px-3 rounded-lg bg-zinc-800 text-xs font-medium text-zinc-300 hover:text-zinc-100 transition flex items-center gap-1 shrink-0"><Undo2 size={14} /> Вернуть</button>
     </div>
@@ -157,17 +157,17 @@ export function ProgressBar({ done, skipped, total }: { done: number; skipped: n
 }
 /**
  * Перед записью: упражнения, где не отмечено вообще ничего, — пропущены или забыты.
- * Спрашиваем: «Отметить не сделанными» / «как есть» (как раньше) / закрыли окно — null, назад к тренировке.
+ * П.6 (05.12, владелец): они записываются как «не выполнено» всегда — выбор «сохранить как есть»
+ * убран: так сохранённые 01.12 и 02.12 никак не выделялись. Отказ — null, назад к тренировке.
  */
 export async function askUntouched<M extends SkipMeta>(day: Day, meta: Record<string, M>, client = false): Promise<Record<string, M> | null> {
   const open = day.exercises.filter((ex) => ex.name && meta[ex.id] && canSkip(meta[ex.id]));
   if (!open.length) return meta;
   const n = open.length;
   const names = open.slice(0, 4).map((ex) => `«${ex.name}»`).join(", ") + (n > 4 ? ` и ещё ${n - 4}` : "");
-  const res = await choose(`Без отметок: ${names}. Отметить не сделанными?`,
-    { ok: "Отметить не сделанными", alt: client ? "Отправить как есть" : "Сохранить как есть", cancel: "Вернуться к тренировке" });
-  if (res === null) return null;
-  if (res === "alt") return meta;
+  const ok = await ask(`Без отметок: ${names}. ${n > 1 ? "Они запишутся" : "Оно запишется"} как не выполненн${n > 1 ? "ые" : "ое"}.`,
+    { ok: client ? "Отправить" : "Завершить", cancel: "Вернуться к тренировке" });
+  if (!ok) return null;
   const next = { ...meta };
   for (const ex of open) next[ex.id] = { ...next[ex.id], ...skipPatch(next[ex.id].note || "") };
   return next;

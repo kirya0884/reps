@@ -208,7 +208,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
     if (!(await confirmFinish(day, date, planId, sessions).catch(() => false))) { setSubmitting(false); return; }
     // Есть заполненные, но не отмеченные подходы — спросить; закрыли окно — назад к тренировке
     const m1 = await askUnmarked(day, vals, meta);
-    // Упражнения совсем без отметок — отметить «не сделано»?
+    // Упражнения совсем без отметок — отметить «не выполнено»?
     const m = m1 && await askUntouched(day, m1);
     if (!m) { if (m1 && m1 !== meta) setMeta(m1); setSubmitting(false); return; }
     if (m !== meta) setMeta(m);
@@ -227,7 +227,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
     });
     const session: Omit<Session, "id"> = { date, dayName: day.name, mood, wellbeing, review: review.trim(), clientRating, done, total: day.exercises.length, fromClient: false, items };
     try {
-      await Promise.resolve(onFinish(metrics, `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не сделано: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`, session));
+      await Promise.resolve(onFinish(metrics, `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не выполнено: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`, session));
       clearPersist();
       onClose();
     } catch (e) {
@@ -259,7 +259,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-bold truncate">{day.name}</h2>
-            <p className="text-sm text-zinc-500 mt-0.5"><span className="font-mono font-bold text-base text-lime-400 mr-2">{timer}</span>{doneEx} из {day.exercises.length} упр.{skippedEx > 0 && <span className="text-red-400"> · {skippedEx} не сделано</span>}</p>
+            <p className="text-sm text-zinc-500 mt-0.5"><span className="font-mono font-bold text-base text-lime-400 mr-2">{timer}</span>{doneEx} из {day.exercises.length} упр.{skippedEx > 0 && <span className="text-red-400"> · {skippedEx} не выполнено</span>}</p>
           </div>
           <div className="flex items-center gap-1 shrink-0">
             {onAddClient && <button onClick={() => setShowAdd(true)} className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-zinc-800 text-zinc-400" title="Добавить клиента" aria-label="Добавить клиента в тренировку"><UserPlus size={20} /></button>}

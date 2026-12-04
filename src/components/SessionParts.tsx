@@ -1,11 +1,12 @@
-import { Check, ChevronDown, ChevronUp, CircleX, History, Layers, Minus, Plus, Undo2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, CircleX, History, Layers, Minus, MoreHorizontal, Plus, Replace, Undo2, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { addDays, fmtDate, today, repsInput } from "../lib/format";
 import type { LastFact, LastTime } from "../lib/sessionUtils";
 import { RPE_SCALE, doneSets, exKey, fmtRpe, isEmptyDay, isRepeatOf, isSetBetter, tonnageOf } from "../lib/sessionUtils";
 import { fetchProgress } from "../lib/progress";
 import { ask, askInput, choose } from "../lib/dialog";
 import { pending } from "../lib/outbox";
+import { readJson, removeKey, writeJson } from "../lib/storage";
 import type { Day, Exercise, Session } from "../types";
 
 // Общие куски экранов проведения тренировки: у тренера (SessionModal), у клиента
@@ -278,8 +279,10 @@ function WasInput({ value, onChange, was, label, placeholder, dim }: { value: st
   );
 }
 
-export function SupersetRounds({ title, color, items, labels, vals, meta, onSetVal, onTapSet, onNote, prev = {}, trainer }: {
+export function SupersetRounds({ title, color, items, labels, vals, meta, onSetVal, onTapSet, onNote, prev = {}, trainer, tools }: {
   title: string; color: string; items: Exercise[]; labels: string[]; prev?: Record<string, LastFact>;
+  /** П.1–2: порядок и замена на ходу (ExerciseTools) */
+  tools?: ReactNode;
   vals: Record<string, SetVal[]>; meta: Record<string, ExMeta | undefined>;
   onSetVal: (exId: string, i: number, patch: Partial<SetVal>) => void;
   onTapSet: (ex: Exercise, i: number, total: number) => void;
@@ -316,11 +319,12 @@ export function SupersetRounds({ title, color, items, labels, vals, meta, onSetV
   return (
     <div className="rounded-2xl overflow-hidden bg-zinc-900 border border-zinc-800" style={{ boxShadow: `inset 3px 0 0 ${color}` }}>
       <div className="pl-4 pr-1.5 pt-1.5 pb-1">
-        <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color }}>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold" style={{ color }}>
           <Layers size={13} /> {title}
           {kg && <span className="ml-auto text-zinc-400 font-semibold">{kg}</span>}
           <button onClick={() => setCollapsed(true)} aria-expanded aria-label={`${title}: свернуть`} title="Свернуть"
             className={`${kg ? "" : "ml-auto"} h-9 px-2 flex items-center gap-1 rounded-lg text-zinc-400 font-semibold hover:bg-zinc-800 hover:text-zinc-100 transition`}><ChevronUp size={15} /> Свернуть</button>
+          {tools}
         </div>
         <p className="text-sm font-semibold mt-1 leading-snug">
           {named.map((ex, k) => <span key={ex.id}>{k > 0 && <span className="text-zinc-600"> · </span>}<span style={{ color }}>{labels[items.indexOf(ex)]}</span> {ex.name}</span>)}
@@ -384,5 +388,78 @@ export function LastTimeBar({ last, applied, onApply, onUndo }: { last: LastTime
       <span className="flex-1 text-left truncate">Как в прошлый раз · {fmtDate(last.date, true)}</span>
       <span className="text-[13px] font-medium text-zinc-500 shrink-0">подставить веса</span>
     </button>
+  );
+}
+
+// ── Порядок и замена упражнений на ходу (п.1–2, 05.12) ──
+// Тренировка идёт по «живой» копии дня: те же упражнения (id не меняются — отметки и веса
+// привязаны к ним), но порядок и названия можно поменять. Хранится в черновике рядом с
+// подходами (`${key}-day`), при «Завершить» уходит в план (workoutPlanPatch).
+type LiveDraft = { order: string[]; names: Record<string, { name: string; video: string }> };
+/** Блоки подряд идущих упражнений с одной меткой группы (суперсет) — двигаются целиком */
+const blocksOf = (exs: Exercise[]) => {
+  const out: Exercise[][] = [];
+  exs.forEach((ex) => { const last = out[out.length - 1]; if (ex.group && last?.[0].group === ex.group) last.push(ex); else out.push([ex]); });
+  return out;
+};
+export function liveDayOf(day: Day, d: LiveDraft | null): Day {
+  if (!d) return day;
+  const byId = new Map(day.exercises.map((e) => [e.id, e]));
+  const ordered = d.order.map((id) => byId.get(id)).filter((e): e is Exercise => !!e);
+  // Упражнения, которых нет в черновике (день поменяли), — в конец, как в плане
+  const rest = day.exercises.filter((e) => !d.order.includes(e.id));
+  const exercises = [...ordered, ...rest].map((e) => (d.names[e.id] ? { ...e, ...d.names[e.id] } : e));
+  return { ...day, exercises };
+}
+export function useLiveDay(day: Day, key: string | null) {
+  const [draft, setDraft] = useState<LiveDraft | null>(() => (key ? readJson<LiveDraft | null>(`${key}-day`, null) : null));
+  useEffect(() => { if (key) { if (draft) writeJson(`${key}-day`, draft); else removeKey(`${key}-day`); } }, [draft, key]);
+  const live = liveDayOf(day, draft);
+  const base = (): LiveDraft => draft ?? { order: day.exercises.map((e) => e.id), names: {} };
+  /** Сдвинуть блок с этим упражнением (одиночное или суперсет целиком) на одно место */
+  const move = (exId: string, dir: -1 | 1) => {
+    const blocks = blocksOf(live.exercises);
+    const i = blocks.findIndex((b) => b.some((e) => e.id === exId));
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= blocks.length) return;
+    [blocks[i], blocks[j]] = [blocks[j], blocks[i]];
+    setDraft({ ...base(), order: blocks.flat().map((e) => e.id) });
+  };
+  const canMove = (exId: string, dir: -1 | 1) => {
+    const blocks = blocksOf(live.exercises);
+    const i = blocks.findIndex((b) => b.some((e) => e.id === exId));
+    return i >= 0 && i + dir >= 0 && i + dir < blocks.length;
+  };
+  /** Заменить упражнение: новое название, видео старого к новому не подходит */
+  const replace = (exId: string, name: string) => {
+    const b = base();
+    setDraft({ ...b, order: live.exercises.map((e) => e.id), names: { ...b.names, [exId]: { name, video: "" } } });
+  };
+  const clear = () => { setDraft(null); if (key) removeKey(`${key}-day`); };
+  return { live, move, canMove, replace, clear };
+}
+/** Кнопки упражнения на ходу: выше, ниже, заменить. Прячутся за «⋯», чтобы не мешать подходам. */
+export function ExerciseTools({ onUp, onDown, onReplace, replaces, onSkip }: { onUp?: () => void; onDown?: () => void; onReplace?: () => void;
+  /** «Не выполнено» — тоже здесь: в заголовке карточки на телефоне не хватало места названию */
+  onSkip?: () => void;
+  /** Суперсет: заменить можно каждое упражнение — по кнопке на каждое */
+  replaces?: { label: string; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  if (!onUp && !onDown && !onReplace && !replaces?.length && !onSkip) return null;
+  const btn = "h-11 px-3 rounded-lg bg-zinc-800 text-xs font-medium text-zinc-300 hover:text-zinc-100 transition flex items-center gap-1 disabled:opacity-30";
+  return (
+    <>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Ещё: порядок, замена, не выполнено" title="Ещё"
+        className={`w-11 h-11 shrink-0 rounded-lg flex items-center justify-center transition ${open ? "bg-zinc-700 text-zinc-100" : "bg-zinc-800 text-zinc-400 hover:text-zinc-100"}`}><MoreHorizontal size={18} /></button>
+      {open && (
+        <div className="basis-full flex flex-wrap gap-1.5 pt-1.5">
+          <button onClick={onUp} disabled={!onUp} className={btn} aria-label="Переставить выше"><ArrowUp size={14} /> Выше</button>
+          <button onClick={onDown} disabled={!onDown} className={btn} aria-label="Переставить ниже"><ArrowDown size={14} /> Ниже</button>
+          {onReplace && <button onClick={() => { setOpen(false); onReplace(); }} className={btn}><Replace size={14} /> Заменить</button>}
+          {replaces?.map((r) => <button key={r.label} onClick={() => { setOpen(false); r.onClick(); }} className={btn}><Replace size={14} /> Заменить {r.label}</button>)}
+          {onSkip && <button onClick={() => { setOpen(false); onSkip(); }} className={`${btn} !text-red-300 hover:!text-red-200`}><X size={14} /> Не выполнено</button>}
+        </div>
+      )}
+    </>
   );
 }

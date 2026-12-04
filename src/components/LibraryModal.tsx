@@ -14,8 +14,10 @@ type Item = BuiltinExercise & { custom?: boolean };
 // Видео-ссылку (YouTube и т.п.) показываем как iframe, остальное (data URL фото) — как картинку.
 const isVideoUrl = (url: string) => /youtube\.com|youtu\.be|vimeo\.com/.test(url);
 
-export default function LibraryModal({ trainerId, customNames, addToLibrary, onPick, onPickMany, onClose }: {
+export default function LibraryModal({ trainerId, customNames, addToLibrary, onPick, onPickMany, onClose, pickLabel = "Добавить в день" }: {
   trainerId: string; customNames: string[]; addToLibrary: (name: string) => void; onPick: (name: string) => void;
+  /** Подпись выбора одного: в тренировке это замена упражнения (05.12) */
+  pickLabel?: string;
   /** Разбор путей 3.20: выбрать несколько за один заход — окно не закрывается, внизу «Добавить N» */
   onPickMany?: (names: string[]) => void;
   onClose: () => void;
@@ -117,7 +119,7 @@ export default function LibraryModal({ trainerId, customNames, addToLibrary, onP
           ) : <p className="text-sm text-zinc-600">Для своего упражнения методичка не задана.</p>}
           {detail.notes && <p className="text-xs text-amber-400 bg-amber-400/10 rounded-xl px-3 py-2">⚠ {detail.notes}</p>}
           <p className="text-xs text-zinc-500">Это не медицинская рекомендация. При боли или проблемах со здоровьем — сначала к врачу.</p>
-          <button onClick={() => { pick(detail.name); setDetail(null); }} className="w-full bg-lime-400 text-zinc-950 font-semibold rounded-xl py-2.5 text-sm hover:bg-lime-300 transition flex items-center justify-center gap-1.5"><Plus size={16} /> {!onPickMany ? "Добавить в день" : picked.includes(detail.name) ? "Убрать из выбранных" : "Выбрать"}</button>
+          <button onClick={() => { pick(detail.name); setDetail(null); }} className="w-full bg-lime-400 text-zinc-950 font-semibold rounded-xl py-2.5 text-sm hover:bg-lime-300 transition flex items-center justify-center gap-1.5"><Plus size={16} /> {!onPickMany ? pickLabel : picked.includes(detail.name) ? "Убрать из выбранных" : "Выбрать"}</button>
         </div>
       ) : (
         <>
@@ -134,7 +136,7 @@ export default function LibraryModal({ trainerId, customNames, addToLibrary, onP
                   const n = picked.indexOf(i.name) + 1;
                   return n > 0
                     ? <button onClick={() => pick(i.name)} className="w-8 h-8 rounded-lg bg-lime-400 text-zinc-950 text-sm font-bold transition shrink-0" title="Убрать из выбранных" aria-label={`Выбрано ${n}-м, убрать`}>{n}</button>
-                    : <button onClick={() => pick(i.name)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-lime-400/15 text-lime-400 hover:bg-lime-400/25 transition shrink-0" title={onPickMany ? "Выбрать" : "Добавить в день"} aria-label={onPickMany ? "Выбрать" : "Добавить в день"}><Plus size={15} /></button>;
+                    : <button onClick={() => pick(i.name)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-lime-400/15 text-lime-400 hover:bg-lime-400/25 transition shrink-0" title={onPickMany ? "Выбрать" : pickLabel} aria-label={onPickMany ? "Выбрать" : pickLabel}><Plus size={15} /></button>;
                 })()}
               </div>
             ))}

@@ -103,6 +103,7 @@ export function cleanupStorage(): void {
       if (now - at < WEEK) continue;
       removeKey(`${prefix}-vals`);
       removeKey(`${prefix}-meta`);
+      removeKey(`${prefix}-day`); // порядок и замены упражнений (05.12)
       delete st[prefix];
       changed = true;
     }
@@ -112,7 +113,7 @@ export function cleanupStorage(): void {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!k?.startsWith("th-tsess-")) continue;
-      const prefix = k.replace(/-(vals|meta)$/, "");
+      const prefix = k.replace(/-(vals|meta|day)$/, "");
       if (st[prefix] === undefined) orphan.push(prefix);
     }
     for (const prefix of new Set(orphan)) {

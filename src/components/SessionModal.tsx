@@ -10,13 +10,15 @@ import { useEffect, useRef, useState } from "react";
 import { GROUP_COLORS } from "../constants";
 import { FeelingScale, feelingLabel } from "./FeelingScale";
 import { RestBar, fmtClock, useRestTimer } from "./RestTimer";
-import { LastTimeBar, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, addSetRow, askSkip, askUnmarked, askUntouched, canRemoveSet, canSkip, ProgressBar, SkipButton, SkippedRow, skipPatch, confirmFinish, metaAfterRemove, resolveWorkoutDate, tonnageOf } from "./SessionParts";
+import { ExerciseTools, LastTimeBar, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, addSetRow, useLiveDay, askSkip, askUnmarked, askUntouched, canRemoveSet, canSkip, ProgressBar, SkippedRow, skipPatch, confirmFinish, metaAfterRemove, resolveWorkoutDate, tonnageOf } from "./SessionParts";
 import { applyLastTime, buildMetrics, doneSets, exKey, factSets, itemRpe, lastFactsByName, lastTimeFor, workoutPlanPatch, type LastFact, type LastTime, type PlanExercisePatch } from "../lib/sessionUtils";
 import { fetchProgressCached } from "../lib/progress";
 import { onRevalidate, releaseStale, staleAtOf } from "../lib/offlineCache";
 import { fmtDate, fmtSet, parseRest, today, repsInput } from "../lib/format";
 import type { Day, Exercise, Metric, Session } from "../types";
 import { ask, notify } from "../lib/dialog";
+import LibraryModal from "./LibraryModal";
+import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
 
 const exLabel = (day: Day, idx: number) => {
   const ex = day.exercises[idx];
@@ -52,8 +54,10 @@ type ExMeta = { done: boolean; note: string; setsDone?: Record<number, boolean>;
 /** Что уже введено — для перехода в совместную тренировку без потери отметок */
 export type SessionSnapshot = { vals: Record<string, SetVal[]>; meta: Record<string, ExMeta>; mood: number; wellbeing: number; review: string; clientRating: number };
 
-export default function SessionModal({ day, planId, who, addCandidates, onAddClient, onFinish, onClose }: {
+export default function SessionModal({ day, planId, trainerId, who, addCandidates, onAddClient, onFinish, onClose }: {
   day: Day; planId?: string; who?: PillPerson;
+  /** Для замены упражнения из библиотеки тренера (п.2) */
+  trainerId?: string;
   /** «+ подопечный»: кого можно добавить и что сделать (true — переход состоялся) */
   addCandidates?: PickClient[]; onAddClient?: (c: PickClient, snap: SessionSnapshot) => Promise<boolean>; onFinish: (metrics: Omit<Metric, "id">[], note: string, session: Omit<Session, "id">, planPatch: PlanExercisePatch[]) => void | Promise<void>; onClose: () => void;
 }) {
@@ -109,7 +113,11 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
     }, 500);
     return () => { if (_mt.current) clearTimeout(_mt.current); };
   }, [meta]); // eslint-disable-line react-hooks/exhaustive-deps
-  const clearPersist = () => { removeKey(`${SK}-vals`); removeKey(`${SK}-meta`); };
+  // П.1–2: порядок и замена упражнений на ходу — по «живой» копии дня (см. useLiveDay)
+  const { live, move, canMove, replace, clear: clearLive } = useLiveDay(day, SK);
+  const [replaceFor, setReplaceFor] = useState<string | null>(null);
+  const lib = useExerciseLibrary(trainerId ?? "");
+  const clearPersist = () => { removeKey(`${SK}-vals`); removeKey(`${SK}-meta`); clearLive(); };
   const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -135,10 +143,10 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
     setVals((a) => ({ ...a, [exId]: (a[exId] ?? []).slice(0, left) }));
     setMeta((m) => ({ ...m, [exId]: metaAfterRemove(m[exId] ?? { done: false, note: "", setsDone: {} }, left) }));
   };
-  const doneEx = day.exercises.filter((ex) => meta[ex.id]?.done).length;
+  const doneEx = live.exercises.filter((ex) => meta[ex.id]?.done).length;
   // Текущее — первое невыполненное: подсвечиваем, чтобы в зале не искать глазами, где остановились
-  const currentId = day.exercises.find((ex) => ex.name && !meta[ex.id]?.done && !meta[ex.id]?.skipped)?.id;
-  const skippedEx = day.exercises.filter((ex) => meta[ex.id]?.skipped).length;
+  const currentId = live.exercises.find((ex) => ex.name && !meta[ex.id]?.done && !meta[ex.id]?.skipped)?.id;
+  const skippedEx = live.exercises.filter((ex) => meta[ex.id]?.skipped).length;
   const skip = async (ex: Exercise) => {
     const note = await askSkip(ex.name, meta[ex.id]?.note || "");
     if (note !== null) setMetaFor(ex.id, skipPatch(note));
@@ -169,7 +177,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
     const offOnline = onRevalidate(() => { if (staleAtOf(`progress:${planId}`) !== null) load(); });
     return () => { alive = false; offOnline(); releaseStale(`progress:${planId}`); };
   }, [planId, day.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const applyLast = () => { if (!last) return; setBeforeLast(vals); setVals(applyLastTime(day, vals, (id) => meta[id]?.setsDone, last)); };
+  const applyLast = () => { if (!last) return; setBeforeLast(vals); setVals(applyLastTime(live, vals, (id) => meta[id]?.setsDone, last)); };
   const undoLast = () => { if (beforeLast) { setVals(beforeLast); setBeforeLast(null); } };
 
   // Таймер отдыха: стартует сам после отметки подхода, если в плане задан отдых (см. RestTimer).
@@ -178,7 +186,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
   // прячется до закрытия клавиатуры — так поля ввода не перекрыты
   const kb = useKeyboardViewport();
   // Неотмеченные подходы по всей тренировке — после самого последнего отдых не нужен
-  const openSets = () => day.exercises.reduce((n, ex) =>
+  const openSets = () => live.exercises.reduce((n, ex) =>
     ex.kind === "functional" || !ex.name || meta[ex.id]?.done || meta[ex.id]?.skipped ? n
       : n + (vals[ex.id] || []).filter((_, i) => !meta[ex.id]?.setsDone?.[i]).length, 0);
   const startRest = (ex: Exercise) => {
@@ -195,9 +203,9 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
     setOpenDone(keepOpen(ex.id));
     if (!was) startRest(ex);
   };
-  const totalTonnage = day.exercises.reduce((sum, ex) => sum + (ex.kind === "functional" ? 0 : tonnageOf(doneSets(vals[ex.id] || [], meta[ex.id]))), 0);
+  const totalTonnage = live.exercises.reduce((sum, ex) => sum + (ex.kind === "functional" ? 0 : tonnageOf(doneSets(vals[ex.id] || [], meta[ex.id]))), 0);
   const isCircuit = day.method === "circuit";
-  const maxRounds = isCircuit && day.exercises.length ? Math.max(1, ...day.exercises.map((ex) => (vals[ex.id] || []).length)) : 0;
+  const maxRounds = isCircuit && live.exercises.length ? Math.max(1, ...live.exercises.map((ex) => (vals[ex.id] || []).length)) : 0;
 
   const finish = async () => {
     if (submitting) return;
@@ -207,16 +215,16 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
     setSubmitting(true);
     if (!(await confirmFinish(day, date, planId, sessions).catch(() => false))) { setSubmitting(false); return; }
     // Есть заполненные, но не отмеченные подходы — спросить; закрыли окно — назад к тренировке
-    const m1 = await askUnmarked(day, vals, meta);
+    const m1 = await askUnmarked(live, vals, meta);
     // Упражнения совсем без отметок — отметить «не выполнено»?
-    const m = m1 && await askUntouched(day, m1);
+    const m = m1 && await askUntouched(live, m1);
     if (!m) { if (m1 && m1 !== meta) setMeta(m1); setSubmitting(false); return; }
     if (m !== meta) setMeta(m);
-    const done = day.exercises.filter((ex) => m[ex.id]?.done).length;
-    const skippedN = day.exercises.filter((ex) => m[ex.id]?.skipped).length;
+    const done = live.exercises.filter((ex) => m[ex.id]?.done).length;
+    const skippedN = live.exercises.filter((ex) => m[ex.id]?.skipped).length;
     // Метрики и факт — только по отмеченным подходам (неотмеченные — это план)
-    const metrics = buildMetrics(day, vals, m, date);
-    const items = day.exercises.filter((ex) => ex.name).map((ex) => {
+    const metrics = buildMetrics(live, vals, m, date);
+    const items = live.exercises.filter((ex) => ex.name).map((ex) => {
       // Все подходы по порядку с отметкой done — индексы совпадают с планом
       const fact = factSets(vals[ex.id] ?? [], m[ex.id]);
       const plannedSets: Array<{weight: string; reps: string}> = ex.detailed && ex.setRows?.length
@@ -225,9 +233,9 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
       // effort (огоньки) больше не собираем: усилие — RPE в каждом подходе
       return { name: ex.name, effort: 0, rpe: itemRpe(fact), note: m[ex.id]?.note || "", plannedSets, ...(fact.length ? { actualSets: fact } : {}), ...(m[ex.id]?.skipped ? { skipped: true } : {}) };
     });
-    const session: Omit<Session, "id"> = { date, dayName: day.name, mood, wellbeing, review: review.trim(), clientRating, done, total: day.exercises.length, fromClient: false, items };
+    const session: Omit<Session, "id"> = { date, dayName: day.name, mood, wellbeing, review: review.trim(), clientRating, done, total: live.exercises.length, fromClient: false, items };
     try {
-      await Promise.resolve(onFinish(metrics, `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${day.exercises.length} упр.${skippedN ? `, не выполнено: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`, session, workoutPlanPatch(day, day, vals, m)));
+      await Promise.resolve(onFinish(metrics, `✅ Проведена${date !== today() ? ` ${fmtDate(date)}` : ""}: ${day.name} (${done}/${live.exercises.length} упр.${skippedN ? `, не выполнено: ${skippedN}` : ""})${mood ? ` · настроение: ${feelingLabel("mood", mood).toLowerCase()}` : ""}`, session, workoutPlanPatch(day, live, vals, m)));
       clearPersist();
       onClose();
     } catch (e) {
@@ -239,7 +247,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
   if (minimized) {
     return (
       <WorkoutPill people={[who ?? { name: day.name }]} title={who?.name || day.name}
-        sub={`${timer} · ${doneEx}/${day.exercises.length} упр.`} rest={restTimer.left > 0 ? fmtClock(restTimer.left) : undefined}
+        sub={`${timer} · ${doneEx}/${live.exercises.length} упр.`} rest={restTimer.left > 0 ? fmtClock(restTimer.left) : undefined}
         onOpen={() => setMinimized(false)} />
     );
   }
@@ -259,7 +267,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-bold truncate">{day.name}</h2>
-            <p className="text-sm text-zinc-500 mt-0.5"><span className="font-mono font-bold text-base text-lime-400 mr-2">{timer}</span>{doneEx} из {day.exercises.length} упр.{skippedEx > 0 && <span className="text-red-400"> · {skippedEx} не выполнено</span>}</p>
+            <p className="text-sm text-zinc-500 mt-0.5"><span className="font-mono font-bold text-base text-lime-400 mr-2">{timer}</span>{doneEx} из {live.exercises.length} упр.{skippedEx > 0 && <span className="text-red-400"> · {skippedEx} не выполнено</span>}</p>
           </div>
           <div className="flex items-center gap-1 shrink-0">
             {onAddClient && <button onClick={() => setShowAdd(true)} className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-zinc-800 text-zinc-400" title="Добавить клиента" aria-label="Добавить клиента в тренировку"><UserPlus size={20} /></button>}
@@ -268,13 +276,13 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
           </div>
         </div>
         <div className="h-1 mt-2 rounded-full bg-zinc-800 overflow-hidden">
-          <ProgressBar done={doneEx} skipped={skippedEx} total={day.exercises.length} />
+          <ProgressBar done={doneEx} skipped={skippedEx} total={live.exercises.length} />
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 max-w-2xl w-full mx-auto space-y-2.5">
         <LastTimeBar last={last} applied={!!beforeLast} onApply={applyLast} onUndo={undoLast} />
-        {day.exercises.length === 0 && <p className="text-zinc-600 text-center py-10">В этом дне нет упражнений.</p>}
+        {live.exercises.length === 0 && <p className="text-zinc-600 text-center py-10">В этом дне нет упражнений.</p>}
         {isCircuit ? Array.from({ length: maxRounds }, (_, r) => (
           <div key={r} className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden">
             <div className="px-3 py-1.5 text-xs font-bold bg-cyan-400/10 text-cyan-400">Круг {r + 1} из {maxRounds}</div>
@@ -286,7 +294,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
               <span className="w-12 shrink-0" />
             </div>
             <div className="divide-y divide-zinc-800">
-              {day.exercises.map((ex) => {
+              {live.exercises.map((ex) => {
                 const rows = vals[ex.id] || [];
                 if (r >= rows.length || !ex.name) return null;
                 const row = rows[r];
@@ -313,11 +321,14 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
               })}
             </div>
           </div>
-        )) : groupBlocks(day.exercises).map((block, bi) => {
+        )) : groupBlocks(live.exercises).map((block, bi) => {
           if (block.group && block.items.length > 1) return (
             <SupersetRounds key={bi} title={`${supersetName(block.items.length)} ${block.group}`} color={GROUP_COLORS[block.group]}
-              prev={prevByName} items={block.items} labels={block.items.map((_, k) => exLabel(day, block.startIdx + k))} vals={vals} meta={meta}
-              onSetVal={setVal} onTapSet={tapSet} trainer onNote={(id, note) => setMetaFor(id, { note })} />
+              prev={prevByName} items={block.items} labels={block.items.map((_, k) => exLabel(live, block.startIdx + k))} vals={vals} meta={meta}
+              onSetVal={setVal} onTapSet={tapSet} trainer onNote={(id, note) => setMetaFor(id, { note })}
+              tools={<ExerciseTools onUp={canMove(block.items[0].id, -1) ? () => move(block.items[0].id, -1) : undefined}
+                onDown={canMove(block.items[0].id, 1) ? () => move(block.items[0].id, 1) : undefined}
+                replaces={trainerId ? block.items.map((ex, k) => ({ label: exLabel(live, block.startIdx + k), onClick: () => setReplaceFor(ex.id) })) : undefined} />} />
           );
           const cards = block.items.map((ex, k) => {
             const idx = block.startIdx + k;
@@ -326,7 +337,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
             const md: ExMeta = meta[ex.id] || { done: false, note: "" };
             const tonnage = ex.kind === "functional" ? 0 : tonnageOf(doneSets(rows, meta[ex.id])); // функциональное: вес тут не про подходы, тоннаж не считаем
             const isCurrent = ex.id === currentId;
-            if (md.skipped) return <SkippedRow key={ex.id} exId={ex.id} label={exLabel(day, idx)} name={ex.name} note={md.note} onUndo={() => setMetaFor(ex.id, { skipped: false })} />;
+            if (md.skipped) return <SkippedRow key={ex.id} exId={ex.id} label={exLabel(live, idx)} name={ex.name} note={md.note} onUndo={() => setMetaFor(ex.id, { skipped: false })} />;
             const shell = `bg-zinc-900 border rounded-2xl p-3 transition ${md.done ? "border-lime-400/40" : isCurrent ? "border-lime-400/70 ring-1 ring-lime-400/40" : "border-zinc-800"}`;
             if (md.done && !openDone[ex.id]) {
               const fact = rows.filter((r) => r.weight || r.reps).map((r) => fmtSet(r.weight, r.reps)).join(", ");
@@ -334,7 +345,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
                 <button key={ex.id} data-exid={ex.id} onClick={() => setOpenDone((o) => ({ ...o, [ex.id]: true }))} className={`${shell} !py-2 w-full flex items-center gap-2.5 text-left`}>
                   <CheckCircle2 size={18} className="text-lime-400 shrink-0" />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold truncate"><span className="text-zinc-500 mr-1.5">{exLabel(day, idx)}</span>{ex.name || "—"}</span>
+                    <span className="block font-semibold truncate"><span className="text-zinc-500 mr-1.5">{exLabel(live, idx)}</span>{ex.name || "—"}</span>
                     <span className="block text-xs text-zinc-500 truncate">{ex.kind === "functional" ? exSummary(ex) : fact || exSummary(ex)}</span>
                   </span>
                   {tonnage > 0 && <span className="text-xs text-zinc-500 shrink-0">{fmtTonnage(tonnage)}</span>}
@@ -343,7 +354,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
             }
             return (
               <div key={ex.id} data-exid={ex.id} className={shell}>
-                <div className="flex items-start justify-between gap-2 mb-2"><div className="min-w-0 flex-1"><h3 className="font-semibold leading-snug"><span className="text-lime-400 mr-1.5">{exLabel(day, idx)}</span>{ex.name || "—"}</h3>{tonnage > 0 && <p className="text-xs text-zinc-500 mt-0.5">тоннаж: <span className="text-orange-400">{fmtTonnage(tonnage)}</span></p>}{md.done && <button onClick={() => setMetaFor(ex.id, { done: false })} className="text-xs text-zinc-500 underline underline-offset-2 py-1 hover:text-zinc-300 transition">Снять отметку</button>}</div><div className="flex items-center gap-1 shrink-0">{canSkip(md) && <SkipButton onClick={() => skip(ex)} />}<button onClick={() => { if (!md.done) setMetaFor(ex.id, { done: true }); setOpenDone((o) => ({ ...o, [ex.id]: false })); }} className={`text-xs px-3 h-11 rounded-lg font-medium transition ${md.done ? "bg-lime-400/20 text-lime-400" : "bg-zinc-800 text-zinc-300 hover:text-zinc-100"}`}>{md.done ? "Свернуть" : "Готово"}</button></div></div>
+                <div className="flex flex-wrap items-start justify-between gap-2 mb-2"><div className="min-w-0 flex-1"><h3 className="font-semibold leading-snug"><span className="text-lime-400 mr-1.5">{exLabel(live, idx)}</span>{ex.name || "—"}</h3>{tonnage > 0 && <p className="text-xs text-zinc-500 mt-0.5">тоннаж: <span className="text-orange-400">{fmtTonnage(tonnage)}</span></p>}{md.done && <button onClick={() => setMetaFor(ex.id, { done: false })} className="text-xs text-zinc-500 underline underline-offset-2 py-1 hover:text-zinc-300 transition">Снять отметку</button>}</div><div className="flex items-center gap-1 shrink-0"><button onClick={() => { if (!md.done) setMetaFor(ex.id, { done: true }); setOpenDone((o) => ({ ...o, [ex.id]: false })); }} className={`text-xs px-3 h-11 rounded-lg font-medium transition ${md.done ? "bg-lime-400/20 text-lime-400" : "bg-zinc-800 text-zinc-300 hover:text-zinc-100"}`}>{md.done ? "Свернуть" : "Готово"}</button></div><ExerciseTools onUp={canMove(ex.id, -1) ? () => move(ex.id, -1) : undefined} onDown={canMove(ex.id, 1) ? () => move(ex.id, 1) : undefined} onReplace={trainerId ? () => setReplaceFor(ex.id) : undefined} onSkip={canSkip(md) ? () => skip(ex) : undefined} /></div>
                 {ex.rest && <p className="text-xs text-zinc-500 mb-1.5 flex items-center gap-1"><Timer size={12} className="text-cyan-400" /> отдых между подходами: {ex.rest}</p>}
                 {ex.kind === "functional" ? (
                 <div className="text-sm text-zinc-300 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -380,6 +391,10 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
       </div>
 
       <RestBar timer={restTimer} />
+      {replaceFor && trainerId && (
+        <LibraryModal trainerId={trainerId} customNames={lib.customNames} addToLibrary={lib.addToLibrary}
+          pickLabel="Заменить" onPick={(name) => { replace(replaceFor, name); setReplaceFor(null); }} onClose={() => setReplaceFor(null)} />
+      )}
       {showAdd && onAddClient && (
         <ClientPickModal title="Добавить в тренировку" candidates={addCandidates ?? []} onClose={() => setShowAdd(false)}
           onPick={async ([c]) => {
@@ -389,7 +404,7 @@ export default function SessionModal({ day, planId, who, addCandidates, onAddCli
           }} />
       )}
       {/* «Завершить» видно и с клавиатурой: окно уже ужато до видимой части, полоса стоит над клавиатурой */}
-      <div className="border-t border-zinc-800 bg-zinc-900 px-3 pt-2.5 shrink-0" style={{ paddingBottom: kb ? "0.5rem" : "calc(0.625rem + env(safe-area-inset-bottom))" }}><div className="max-w-2xl mx-auto flex items-center gap-3"><span className="text-sm text-zinc-500"><span className="text-lime-400 font-semibold">{doneEx}</span>/{day.exercises.length} упр.{totalTonnage > 0 && <span className="block text-xs text-orange-400 font-semibold">{fmtTonnage(totalTonnage)}</span>}</span><button onClick={finish} disabled={submitting} className="ml-auto h-12 bg-lime-400 text-zinc-950 font-bold rounded-xl px-6 text-base hover:bg-lime-300 transition active:scale-[0.98] disabled:opacity-50 flex items-center gap-2"><CheckCircle2 size={18} /> {submitting ? "Сохранение..." : "Завершить"}</button></div></div>
+      <div className="border-t border-zinc-800 bg-zinc-900 px-3 pt-2.5 shrink-0" style={{ paddingBottom: kb ? "0.5rem" : "calc(0.625rem + env(safe-area-inset-bottom))" }}><div className="max-w-2xl mx-auto flex items-center gap-3"><span className="text-sm text-zinc-500"><span className="text-lime-400 font-semibold">{doneEx}</span>/{live.exercises.length} упр.{totalTonnage > 0 && <span className="block text-xs text-orange-400 font-semibold">{fmtTonnage(totalTonnage)}</span>}</span><button onClick={finish} disabled={submitting} className="ml-auto h-12 bg-lime-400 text-zinc-950 font-bold rounded-xl px-6 text-base hover:bg-lime-300 transition active:scale-[0.98] disabled:opacity-50 flex items-center gap-2"><CheckCircle2 size={18} /> {submitting ? "Сохранение..." : "Завершить"}</button></div></div>
     </div>
   );
 }

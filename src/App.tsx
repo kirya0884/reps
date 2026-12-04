@@ -249,6 +249,7 @@ function ActiveWorkoutHost({ trainerId, accent, bookingsHook, reloadClients, cli
       key={active.day.id}
       day={active.day}
       planId={active.planId}
+      trainerId={trainerId}
       who={{ name: active.clientName, avatarUrl: person(active.clientId)?.avatarUrl, color: person(active.clientId)?.color }}
       // Своя тренировка тренера (вкладка «Я») в общий список не входит — туда не добавляем
       addCandidates={person(active.clientId) ? candidatesExcept([active.clientId]) : undefined}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { loadViewState, saveViewState } from "../lib/viewState";
 import { CalendarClock, CalendarDays, Check, ClipboardList, UserX, Bell, ChevronLeft, ChevronRight, Pencil, Plus, Play, Repeat, Share, Trash2 } from "lucide-react";
 import { bookingsOverlap, expandBookings, toMin } from "../lib/bookings";
@@ -131,16 +131,10 @@ export default function CalendarView({ trainerId, bookingsHook, clients, reloadC
   const gridDays = mode === "month" ? Array.from({ length: (new Date(gridEnd + "T00:00:00").getTime() - new Date(gridStart + "T00:00:00").getTime()) / 86400000 + 1 }, (_, i) => addDays(gridStart, i)) : [];
 
   const clientName = (id: string) => clients.find((c) => c.id === id)?.name || "—";
+  // Имя без фамилии — для узкой колонки недели на телефоне
+  const shortName = (name: string) => name.trim().split(/\s+/)[0] || name;
   const clientColor = (id: string) => clients.find((c) => c.id === id)?.color || "#c6ff3d";
 
-  // Неделя на телефоне шире экрана — держим выбранный день в начале видимой части
-  const gridScroll = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = gridScroll.current;
-    if (mode !== "week" || !el) return;
-    const col = el.querySelector<HTMLElement>(`[data-day="${anchor}"]`);
-    if (col) el.scrollTo({ left: col.offsetLeft, behavior: "smooth" });
-  }, [mode, anchor]);
   const findBookingById = (id: string) => bookings.find((b) => b.id === id);
 
   const navTitle = mode === "day" ? fmtLong(anchor)
@@ -393,17 +387,16 @@ export default function CalendarView({ trainerId, bookingsHook, clients, reloadC
               <div key={h} style={{ height: ROW_H }} className="text-[11px] text-zinc-500 text-right pr-1.5 -translate-y-1.5">{h}:00</div>
             ))}
           </div>
-          {/* Неделя на телефоне: колонки ~92 px, на экране три дня, остальные — свайпом вбок.
-              Так влезает полное имя; при выборе дня в полосе сетка доезжает до него. */}
-          <div ref={gridScroll} className={`flex-1 ${mode === "week" ? "overflow-x-auto snap-x snap-mandatory sm:snap-none" : "overflow-x-hidden"}`}>
+          {/* Неделя: все 7 дней в ширину экрана (05.12 владелец: раньше на телефоне было видно 3–4
+              дня, остальные — свайпом). Колонка узкая, поэтому в плитке — время и имя без фамилии. */}
+          <div className="flex-1 min-w-0 overflow-x-hidden">
             <div className="flex">
               {listDays.map((d) => {
                 const occs = occurrences.filter((o) => o.date === d).sort((a, b) => a.time.localeCompare(b.time));
                 return (
-                  <div key={d} data-day={d} className={`border-r border-zinc-800 last:border-r-0 ${
-                    mode === "week" ? "shrink-0 w-[92px] snap-start sm:w-auto sm:flex-1 sm:min-w-[88px]" : "flex-1 min-w-0"} ${
+                  <div key={d} data-day={d} className={`flex-1 min-w-0 border-r border-zinc-800 last:border-r-0 ${
                     dragOverDay === d ? "bg-cyan-400/5" : d === today ? "bg-zinc-800/25" : ""}`}>
-                    <button onClick={() => setAnchor(d)} className={`h-7 w-full flex items-center justify-center gap-1 text-xs font-semibold border-b border-zinc-800 ${
+                    <button onClick={() => setAnchor(d)} className={`h-7 w-full flex items-center justify-center gap-0.5 sm:gap-1 text-[11px] sm:text-xs font-semibold border-b border-zinc-800 whitespace-nowrap ${
                       d === today ? "text-lime-400" : d === anchor ? "text-zinc-100" : "text-zinc-500"}`}>
                       {WEEKDAYS_SHORT[(new Date(d + "T00:00:00").getDay() + 6) % 7]} {Number(d.slice(8))}
                     </button>
@@ -421,18 +414,19 @@ export default function CalendarView({ trainerId, bookingsHook, clients, reloadC
                           <button key={`${o.id}-${o.occDate}`} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", JSON.stringify({ id: o.id, occDate: o.occDate }))}
                             onClick={(e) => { e.stopPropagation(); setQuickView(o); }} style={{ top, height, background: `${color}33`, borderLeft: `3px solid ${color}` }}
                             aria-label={`${o.time}, ${namesOf(o)}, ${BOOKING_STATUS_LABEL[o.status]}`}
-                            className={`absolute left-0.5 right-0.5 rounded-lg px-1 py-0.5 text-left overflow-hidden cursor-grab active:cursor-grabbing ${
+                            className={`absolute left-px right-px sm:left-0.5 sm:right-0.5 rounded-md sm:rounded-lg px-0.5 sm:px-1 py-0.5 text-left overflow-hidden cursor-grab active:cursor-grabbing ${
                               o.status === "cancelled" ? "opacity-40" : o.status === "done" || o.status === "no-show" ? "opacity-60" : ""}`}>
                             <span className="flex items-center gap-1 text-[11px] font-semibold text-zinc-300 leading-tight">
                               {o.time}
                               {o.status === "done" && <Check size={11} className="text-lime-400" />}
                               {o.status === "no-show" && <UserX size={11} className="text-orange-400" />}
                             </span>
-                            {!group && <span className={`block text-xs sm:text-[13px] text-zinc-100 leading-tight font-semibold [overflow-wrap:anywhere] ${o.status === "cancelled" ? "line-through" : ""}`}>{clientName(o.clientIds[0])}</span>}
+                            {/* Неделя на телефоне: колонка ~44 px — только имя, обрезанное; полное — в плитке дня и по тапу */}
+                            {!group && <span className={`block text-[11px] sm:text-[13px] text-zinc-100 leading-tight font-semibold ${mode === "week" ? "truncate sm:whitespace-normal sm:[overflow-wrap:anywhere]" : "[overflow-wrap:anywhere]"} ${o.status === "cancelled" ? "line-through" : ""}`}>{mode === "week" ? <><span className="sm:hidden">{shortName(clientName(o.clientIds[0]))}</span><span className="hidden sm:inline">{clientName(o.clientIds[0])}</span></> : clientName(o.clientIds[0])}</span>}
                             {group && o.clientIds.map((id) => (
-                              <span key={id} className={`flex items-start gap-1 text-xs sm:text-[13px] text-zinc-100 leading-tight font-semibold [overflow-wrap:anywhere] ${o.status === "cancelled" ? "line-through" : ""}`}>
+                              <span key={id} className={`flex items-start gap-0.5 sm:gap-1 text-[11px] sm:text-[13px] text-zinc-100 leading-tight font-semibold ${mode === "week" ? "min-w-0" : "[overflow-wrap:anywhere]"} ${o.status === "cancelled" ? "line-through" : ""}`}>
                                 <span className="w-1.5 h-1.5 mt-[5px] rounded-full shrink-0" style={{ background: clientColor(id) }} />
-                                {clientName(id)}
+                                {mode === "week" ? <span className="truncate sm:whitespace-normal sm:[overflow-wrap:anywhere]"><span className="sm:hidden">{shortName(clientName(id))}</span><span className="hidden sm:inline">{clientName(id)}</span></span> : clientName(id)}
                               </span>
                             ))}
                           </button>

@@ -1,6 +1,6 @@
-import { Activity, ArrowDown, ArrowUp, GripVertical, Layers, Pencil, Plus, TrendingUp, Video, X } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, CornerDownRight, GripVertical, Layers, Pencil, Plus, TrendingUp, Video, X } from "lucide-react";
 import { memo, useState } from "react";
-import type { Exercise, Metric } from "../types";
+import type { DropVal, Exercise, Metric } from "../types";
 import { rowsSummary, type LastFact } from "../lib/sessionUtils";
 import NumField from "./NumField";
 import { ask } from "../lib/dialog";
@@ -81,6 +81,20 @@ function ExerciseRow({
   const updateSetRow = (sid: string, patch: Partial<{ weight: string; reps: string }>) =>
     setRowsAll(ex.setRows.map((s) => (s.id === sid ? { ...s, ...patch } : s)));
   const removeSetRow = (sid: string) => setRowsAll(ex.setRows.filter((s) => s.id !== sid));
+  // П.4: дропсет — подподходы у подхода (обычно у последнего); «+ дроп» — к последнему
+  const withLastDrop = (rows: Exercise["setRows"]) => rows.map((r, i) => (i === rows.length - 1 ? { ...r, drops: [...(r.drops ?? []), { weight: "", reps: "" }] } : r));
+  const addDrop = () => {
+    if (ex.detailed && ex.setRows.length) { setRowsAll(withLastDrop(ex.setRows)); return; }
+    // Простая запись «N×повт · вес» — дроп у одного подхода, поэтому переходим к подходам
+    const n = Math.max(1, Math.min(12, parseInt(ex.sets) || 3));
+    const rows = ex.setRows.length ? ex.setRows : Array.from({ length: n }, () => ({ id: crypto.randomUUID(), weight: ex.weight || "", reps: ex.reps || "" }));
+    const next = withLastDrop(rows);
+    update({ detailed: true, setRows: next, ...rowsSummary(next) });
+  };
+  const updateDrop = (sid: string, j: number, patch: Partial<DropVal>) =>
+    setRowsAll(ex.setRows.map((s) => (s.id === sid ? { ...s, drops: (s.drops ?? []).map((d, k) => (k === j ? { ...d, ...patch } : d)) } : s)));
+  const removeDrop = (sid: string, j: number) =>
+    setRowsAll(ex.setRows.map((s) => (s.id === sid ? { ...s, drops: (s.drops ?? []).filter((_, k) => k !== j) } : s)));
   const fillLikeFirst = () => { const f = ex.setRows[0]; if (f) setRowsAll(ex.setRows.map((s) => ({ ...s, weight: f.weight, reps: f.reps }))); };
   const dragCls = `${dragging ? "opacity-40 ring-2 ring-lime-400" : ""} ${dropBefore ? "shadow-[0_-2px_0_0_var(--accent)]" : ""} ${dropAfter ? "shadow-[0_2px_0_0_var(--accent)]" : ""}`;
   const handle = (
@@ -181,16 +195,27 @@ function ExerciseRow({
         ) : ex.detailed ? (
           <div className="pl-6 space-y-1.5">
             {ex.setRows.map((s, i) => (
-              <div key={s.id} className="flex items-center gap-2">
+              <div key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span className="text-xs text-zinc-400 w-5 text-center shrink-0 font-medium">{i + 1}</span>
                 <DraftInput value={s.weight} inputMode="decimal" onValue={(v) => updateSetRow(s.id, { weight: v })} placeholder="вес" className="h-11 w-16 bg-zinc-800 rounded-lg px-1 text-sm text-center outline-none focus:ring-1 focus:ring-lime-400/40 shrink-0" />
                 <span className="text-xs text-zinc-500">×</span>
                 <DraftInput value={s.reps} inputMode="decimal" onValue={(v) => updateSetRow(s.id, { reps: repsInput(v) })} placeholder="повт" className="h-11 w-16 bg-zinc-800 rounded-lg px-1 text-sm text-center outline-none focus:ring-1 focus:ring-lime-400/40 shrink-0" />
                 <button onClick={() => removeSetRow(s.id)} className="ml-auto p-1 rounded-lg hover:bg-red-500/20 hover:text-red-400 text-zinc-600 transition" title="Удалить подход"><X size={13} /></button>
+                {(s.drops ?? []).map((d, j) => (
+                  <div key={j} className="basis-full flex items-center gap-2 pl-5">
+                    <CornerDownRight size={13} className="text-orange-300 shrink-0" aria-hidden />
+                    <DraftInput value={d.weight} inputMode="decimal" onValue={(v) => updateDrop(s.id, j, { weight: v })} placeholder="вес" aria-label={`Подход ${i + 1}, дроп ${j + 1}: вес`} className="h-10 w-16 bg-zinc-800 border border-orange-400/20 rounded-lg px-1 text-sm text-center outline-none focus:ring-1 focus:ring-orange-400/40" />
+                    <span className="text-xs text-zinc-500">×</span>
+                    <DraftInput value={d.reps} inputMode="decimal" onValue={(v) => updateDrop(s.id, j, { reps: repsInput(v) })} placeholder="повт" aria-label={`Подход ${i + 1}, дроп ${j + 1}: повторы`} className="h-10 w-16 bg-zinc-800 border border-orange-400/20 rounded-lg px-1 text-sm text-center outline-none focus:ring-1 focus:ring-orange-400/40" />
+                    <span className="text-xs text-orange-300">дроп</span>
+                    <button onClick={() => removeDrop(s.id, j)} className="ml-auto p-1 rounded-lg hover:bg-red-500/20 hover:text-red-400 text-zinc-600 transition" title="Удалить дроп" aria-label={`Удалить дроп ${j + 1}`}><X size={13} /></button>
+                  </div>
+                ))}
               </div>
             ))}
             <div className="flex items-center gap-3 mt-0.5">
               <button onClick={addSetRow} className="flex items-center gap-1 h-9 text-xs text-zinc-500 hover:text-lime-400 transition"><Plus size={13} /> подход</button>
+              <button onClick={addDrop} className="flex items-center gap-1 h-9 text-xs text-zinc-500 hover:text-orange-300 transition" title="Дропсет: подподход к последнему подходу"><CornerDownRight size={13} /> дроп</button>
               {ex.setRows.length > 1 && (ex.setRows[0].weight || ex.setRows[0].reps) && ex.setRows.some((s) => s.weight !== ex.setRows[0].weight || s.reps !== ex.setRows[0].reps) && (
                 <button onClick={fillLikeFirst} className="h-9 text-xs text-zinc-500 hover:text-lime-400 transition">как первый — во все</button>
               )}
@@ -205,6 +230,7 @@ function ExerciseRow({
             {/* Повторы в плане бывают диапазоном и «max» — текстовая клавиатура */}
             <DraftNum label="Повторы" value={ex.reps} onValue={(v) => update({ reps: repsInput(v) })} placeholder="8-12" inputMode="decimal" />
             <DraftNum label="Отдых" value={ex.rest} onValue={(v) => update({ rest: v })} placeholder="90 с" />
+            <button onClick={addDrop} className="col-span-2 sm:col-span-4 justify-self-start flex items-center gap-1 h-9 text-xs text-zinc-500 hover:text-orange-300 transition" title="Дропсет: подподход к последнему подходу"><CornerDownRight size={13} /> дроп к последнему подходу</button>
           </div>
         )}
         <DraftInput value={ex.note} onValue={(v) => update({ note: v })} placeholder="Комментарий: техника, на что обратить внимание..." className="w-full bg-transparent text-xs text-zinc-400 px-1 py-0.5 pl-6 outline-none focus:text-zinc-200" />

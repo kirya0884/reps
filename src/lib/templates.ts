@@ -64,6 +64,7 @@ async function insertDayFromTemplate(planId: string, td: Day, position: number) 
     (td.exercises[j].setRows ?? []).map((r, i) => ({
       exercise_id: exRow.id, position: i,
       weight: String(r.weight ?? ""), reps: String(r.reps ?? ""),
+      drops: Array.isArray((r as { drops?: unknown }).drops) ? (r as { drops: unknown[] }).drops : [],
     }))
   );
   if (setRowInserts.length) {

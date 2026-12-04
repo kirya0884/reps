@@ -32,7 +32,7 @@ import { addDays, fmtDate, fmtSet, today as todayFn } from "../lib/format";
 import { notifyLowBalance, notifyRenewalSoon, notifyUpcomingBooking } from "../lib/notify";
 import { supabase } from "../lib/supabase";
 import ClientSessionView from "./ClientSessionView";
-import { fmtRpe, isFact, isSessionOfDay, itemStatusIn, skippedCount, lastFactsByName, lastTimeFor, nextDayOf, weeksStreak } from "../lib/sessionUtils";
+import { fmtRpe, fmtSetDrops, isFact, isSessionOfDay, itemStatusIn, skippedCount, lastFactsByName, lastTimeFor, nextDayOf, weeksStreak } from "../lib/sessionUtils";
 import { SkeletonRows } from "./Skeleton";
 import { ask, notify } from "../lib/dialog";
 import { flushOutbox, isNetworkError } from "../lib/outbox";
@@ -610,7 +610,7 @@ export default function ClientPortal({ client, onSwitchTrainer }: { client: port
                                     <p className="text-zinc-500">План: {item.plannedSummary}</p>
                                   )}
                                   {hasActual && (
-                                    <p className="text-zinc-300">Факт: {facts.map((r) => `${r.n}) ${fmtSet(r.weight, r.reps)}${r.rpe ? ` RPE ${fmtRpe(r.rpe)}` : ""}`).join(" · ")}</p>
+                                    <p className="text-zinc-300">Факт: {facts.map((r) => `${r.n}) ${fmtSetDrops(r)}${r.rpe ? ` RPE ${fmtRpe(r.rpe)}` : ""}`).join(" · ")}</p>
                                   )}
                                   {item.effort > 0 && (
                                     <p className="text-zinc-500 flex items-center gap-1">

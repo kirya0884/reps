@@ -127,7 +127,7 @@ export default function SessionReadModal({ session, onClose }: { session: Sessio
                           (actual.weight || actual.reps);
 
                         return (
-                          <div key={i} className="flex items-center gap-2">
+                          <div key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <CheckCircle2
                               size={16}
                               className={actual?.weight || actual?.reps ? "text-lime-400 shrink-0" : "text-zinc-700 shrink-0"}
@@ -162,6 +162,8 @@ export default function SessionReadModal({ session, onClose }: { session: Sessio
 
                             <span className="text-xs text-zinc-600 shrink-0">кг</span>
                             {actual?.rpe ? <span className="text-xs text-cyan-400 shrink-0">RPE {fmtRpe(actual.rpe)}</span> : null}
+                            {/* П.4: дропы этого подхода */}
+                            {actual?.drops?.length ? <span className="basis-full pl-11 text-xs text-orange-300">↳ дроп: {actual.drops.map((d) => fmtSet(d.weight, d.reps)).join(" → ")}</span> : null}
                           </div>
                         );
                       })}

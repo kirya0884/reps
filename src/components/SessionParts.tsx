@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, CircleX, History, Layers, Minus, MoreHorizontal, Plus, Replace, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CornerDownRight, ChevronDown, ChevronUp, CircleX, History, Layers, Minus, MoreHorizontal, Plus, Replace, Undo2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { addDays, fmtDate, today, repsInput } from "../lib/format";
 import type { LastFact, LastTime } from "../lib/sessionUtils";
@@ -7,12 +7,12 @@ import { fetchProgress } from "../lib/progress";
 import { ask, askInput, choose } from "../lib/dialog";
 import { pending } from "../lib/outbox";
 import { readJson, removeKey, writeJson } from "../lib/storage";
-import type { Day, Exercise, Session } from "../types";
+import type { Day, Exercise, Session, DropVal } from "../types";
 
 // Общие куски экранов проведения тренировки: у тренера (SessionModal), у клиента
 // (ClientSessionView) и в группе (GroupSessionModal) — чтобы вели себя одинаково.
 
-type SetVal = { weight: string; reps: string; rpe?: number };
+type SetVal = { weight: string; reps: string; rpe?: number; drops?: DropVal[] };
 export { doneSets, tonnageOf };
 // Только то, что читает блок суперсета — у тренера и клиента состояние подхода чуть разное
 type ExMeta = { note?: string; setsDone?: Record<number, boolean> };
@@ -208,10 +208,13 @@ export function metaAfterRemove<M extends SetMeta>(m: M, left: number): M {
   const wholeDone = m.done && !Object.values(m.setsDone || {}).some(Boolean);
   return { ...m, setsDone: sd, done: wholeDone || Array.from({ length: left }, (_, k) => k).every((k) => sd[k]) };
 }
-export function SetCountRow({ onAdd, onRemove }: { onAdd: () => void; onRemove?: () => void }) {
+export function SetCountRow({ onAdd, onRemove, onDrop }: { onAdd?: () => void; onRemove?: () => void;
+  /** П.4: дроп — подподход к последнему подходу */
+  onDrop?: () => void }) {
   return (
     <div className="flex gap-1.5 pt-0.5">
-      <button onClick={onAdd} className="flex-1 h-10 rounded-lg bg-zinc-800/60 text-sm font-semibold text-zinc-300 hover:bg-zinc-800 transition flex items-center justify-center gap-1.5"><Plus size={15} /> Подход</button>
+      {onAdd && <button onClick={onAdd} className="flex-1 h-10 rounded-lg bg-zinc-800/60 text-sm font-semibold text-zinc-300 hover:bg-zinc-800 transition flex items-center justify-center gap-1.5"><Plus size={15} /> Подход</button>}
+      {onDrop && <button onClick={onDrop} aria-label="Дроп к последнему подходу" className="h-10 px-3 rounded-lg bg-zinc-800/60 text-sm font-semibold text-orange-300 hover:bg-zinc-800 transition flex items-center justify-center gap-1.5"><CornerDownRight size={15} /> Дроп</button>}
       {onRemove && <button onClick={onRemove} aria-label="Убрать последний подход" className="h-10 px-3 rounded-lg bg-zinc-800/60 text-sm text-zinc-400 hover:bg-zinc-800 transition flex items-center justify-center gap-1.5"><Minus size={15} /> Убрать</button>}
     </div>
   );
@@ -467,6 +470,36 @@ export function ExerciseTools({ onUp, onDown, onReplace, replaces, onSkip }: { o
           {onSkip && <button onClick={() => { setOpen(false); onSkip(); }} className={`${btn} !text-red-300 hover:!text-red-200`}><X size={14} /> Не выполнено</button>}
         </div>
       )}
+    </>
+  );
+}
+
+// ── Дропсет (п.4, 05.12) ──
+// Дроп — подподход того же подхода: сбросили вес и сразу дальше, до отказа. Хранится в подходе
+// (drops), отмечается вместе с ним одной галочкой; «+ Дроп» добавляет к последнему подходу.
+/** Добавить дроп к последнему подходу: вес пустой — тренер вводит сниженный сам */
+export const withDropAdded = (rows: SetVal[]): SetVal[] => rows.map((r, i) => (i === rows.length - 1 ? { ...r, drops: [...(r.drops ?? []), { weight: "", reps: "" }] } : r));
+export const withDropSet = (rows: SetVal[], i: number, j: number, patch: Partial<DropVal>): SetVal[] =>
+  rows.map((r, k) => (k === i ? { ...r, drops: (r.drops ?? []).map((d, m) => (m === j ? { ...d, ...patch } : d)) } : r));
+export const withDropRemoved = (rows: SetVal[], i: number, j: number): SetVal[] =>
+  rows.map((r, k) => (k === i ? { ...r, drops: (r.drops ?? []).filter((_, m) => m !== j) } : r));
+/** Строки дропов под подходом: «↳», вес, повторы, убрать */
+export function DropRows({ drops, done, name, n, onVal, onRemove }: { drops: DropVal[]; done: boolean; name?: string; n: number;
+  onVal: (j: number, patch: Partial<DropVal>) => void; onRemove: (j: number) => void }) {
+  const what = `${name ? `${name}, п` : "П"}одход ${n}`;
+  return (
+    <>
+      {drops.map((d, j) => (
+        <div key={j} className={`grid ${SUPERSET_COLS} gap-1.5 items-center`}>
+          <span className="flex justify-center text-orange-300" aria-hidden><CornerDownRight size={14} /></span>
+          <input value={d.weight} onChange={(e) => onVal(j, { weight: e.target.value })} inputMode="decimal" placeholder="кг" aria-label={`${what}, дроп ${j + 1}: вес`}
+            className={`h-10 min-w-0 rounded-lg bg-zinc-800/70 border border-orange-400/20 text-center font-semibold outline-none focus:ring-2 focus:ring-orange-400/50 ${done ? "text-zinc-400" : ""}`} />
+          <input value={d.reps} onChange={(e) => onVal(j, { reps: repsInput(e.target.value) })} inputMode="decimal" placeholder="повт" aria-label={`${what}, дроп ${j + 1}: повторы`}
+            className={`h-10 min-w-0 rounded-lg bg-zinc-800/70 border border-orange-400/20 text-center font-semibold outline-none focus:ring-2 focus:ring-orange-400/50 ${done ? "text-zinc-400" : ""}`} />
+          <span className="text-center text-[11px] text-orange-300">дроп</span>
+          <button onClick={() => onRemove(j)} aria-label={`${what}: убрать дроп ${j + 1}`} className="h-10 w-11 rounded-xl flex items-center justify-center bg-zinc-800/60 text-zinc-500 hover:text-zinc-200 transition"><X size={16} /></button>
+        </div>
+      ))}
     </>
   );
 }

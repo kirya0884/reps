@@ -73,7 +73,7 @@ export async function restorePlanVersion(planId: string, version: PlanVersion) {
         kind: e.kind ?? "", pulse_zone: e.pulseZone ?? "", detailed: e.detailed ?? false,
         note: e.note, video: e.video, exercise_group: e.group, tempo: e.tempo, duration: e.duration, target: e.target,
       });
-      (e.setRows ?? []).forEach((r, k) => setRows.push({ exercise_id: exId, position: k, weight: r.weight, reps: r.reps }));
+      (e.setRows ?? []).forEach((r, k) => setRows.push({ exercise_id: exId, position: k, weight: r.weight, reps: r.reps, drops: r.drops ?? [] }));
     });
   });
   const insert = async (table: string, rows: Record<string, any>[]) => {

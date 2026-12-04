@@ -36,7 +36,7 @@ export async function fetchPlan(planId: string): Promise<Plan> {
     supabase.from("plan_exercise_set_rows").select("*").in("exercise_id", chunk).order("exercise_id").order("position").range(from, to));
 
   const rowsByEx: Record<string, SetRow[]> = {};
-  for (const r of setRows ?? []) (rowsByEx[r.exercise_id] ??= []).push({ id: r.id, weight: r.weight, reps: r.reps });
+  for (const r of setRows ?? []) (rowsByEx[r.exercise_id] ??= []).push({ id: r.id, weight: r.weight, reps: r.reps, ...(Array.isArray(r.drops) && r.drops.length ? { drops: r.drops } : {}) });
 
   const exByDay: Record<string, Exercise[]> = {};
   for (const e of exercises ?? [])
@@ -125,7 +125,7 @@ export function setSetRows(exerciseId: string, rows: SetRow[]): Promise<void> {
   const run = async () => {
     const { error } = await supabase.rpc("replace_set_rows", {
       p_exercise_id: exerciseId,
-      p_rows: rows.map((r) => ({ weight: r.weight, reps: r.reps })),
+      p_rows: rows.map((r) => ({ weight: r.weight, reps: r.reps, drops: r.drops ?? [] })),
     });
     if (error) throw error;
   };
@@ -258,7 +258,7 @@ async function copyExercises(dayId: string, exercises: Plan["days"][number]["exe
   if (exErr) throw exErr;
 
   const rows = (exRows ?? []).flatMap((exRow, j) =>
-    (exercises[j].setRows ?? []).map((r, i) => ({ exercise_id: exRow.id, position: i, weight: String(r.weight ?? ""), reps: String(r.reps ?? "") }))
+    (exercises[j].setRows ?? []).map((r, i) => ({ exercise_id: exRow.id, position: i, weight: String(r.weight ?? ""), reps: String(r.reps ?? ""), drops: r.drops ?? [] }))
   );
   if (rows.length) {
     const { error } = await supabase.from("plan_exercise_set_rows").insert(rows);

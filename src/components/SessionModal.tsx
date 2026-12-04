@@ -6,16 +6,16 @@ import { readJson, removeKey, touchDraft, writeJson } from "../lib/storage";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { useScrollAnchor } from "../hooks/useScrollAnchor";
 import { useKeyboardViewport } from "../hooks/useKeyboardViewport";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { GROUP_COLORS } from "../constants";
 import { FeelingScale, feelingLabel } from "./FeelingScale";
 import { RestBar, fmtClock, useRestTimer } from "./RestTimer";
-import { ExerciseTools, LastTimeBar, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, addSetRow, useLiveDay, askSkip, askUnmarked, askUntouched, canRemoveSet, canSkip, ProgressBar, SkippedRow, skipPatch, confirmFinish, metaAfterRemove, resolveWorkoutDate, tonnageOf } from "./SessionParts";
-import { applyLastTime, buildMetrics, doneSets, exKey, factSets, itemRpe, lastFactsByName, lastTimeFor, workoutPlanPatch, type LastFact, type LastTime, type PlanExercisePatch } from "../lib/sessionUtils";
+import { DropRows, ExerciseTools, LastTimeBar, withDropAdded, withDropRemoved, withDropSet, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, addSetRow, useLiveDay, askSkip, askUnmarked, askUntouched, canRemoveSet, canSkip, ProgressBar, SkippedRow, skipPatch, confirmFinish, metaAfterRemove, resolveWorkoutDate, tonnageOf } from "./SessionParts";
+import { applyLastTime, buildMetrics, doneSets, exKey, factSets, itemRpe, lastFactsByName, lastTimeFor, workoutPlanPatch, type LastFact, type LastTime, type PlanExercisePatch, fmtSetDrops } from "../lib/sessionUtils";
 import { fetchProgressCached } from "../lib/progress";
 import { onRevalidate, releaseStale, staleAtOf } from "../lib/offlineCache";
-import { fmtDate, fmtSet, parseRest, today, repsInput } from "../lib/format";
-import type { Day, Exercise, Metric, Session } from "../types";
+import { fmtDate, parseRest, today, repsInput } from "../lib/format";
+import type { Day, Exercise, Metric, Session, DropVal } from "../types";
 import { ask, notify } from "../lib/dialog";
 import LibraryModal from "./LibraryModal";
 import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
@@ -29,7 +29,7 @@ const exLabel = (day: Day, idx: number) => {
 };
 const exSummary = (e: Exercise) => {
   if (e.kind === "functional") return [e.duration, e.weight, e.pulseZone ? `пульс ${e.pulseZone}` : ""].filter(Boolean).join(" · ") || "функциональное";
-  if (e.detailed && e.setRows?.length) return e.setRows.map((s, i) => `${i + 1}) ${fmtSet(s.weight, s.reps)}`).join(", ");
+  if (e.detailed && e.setRows?.length) return e.setRows.map((s, i) => `${i + 1}) ${fmtSetDrops(s)}`).join(", ");
   let base = `${e.sets}×${e.reps}`;
   if (e.weight) base += ` · ${e.weight}`;
   return base;
@@ -48,7 +48,7 @@ const groupBlocks = (exercises: Day["exercises"]) => {
 };
 const fmtTonnage = (kg: number) => `${Math.round(kg).toLocaleString("ru-RU")} кг`;
 
-type SetVal = { weight: string; reps: string; rpe?: number };
+type SetVal = { weight: string; reps: string; rpe?: number; drops?: DropVal[] };
 type ExMeta = { done: boolean; note: string; setsDone?: Record<number, boolean>; skipped?: boolean };
 
 /** Что уже введено — для перехода в совместную тренировку без потери отметок */
@@ -69,7 +69,7 @@ export default function SessionModal({ day, planId, trainerId, who, addCandidate
     if (saved && typeof saved === "object") return saved;
     const init: Record<string, SetVal[]> = {};
     day.exercises.forEach((ex) => {
-      if (ex.detailed && ex.setRows?.length) init[ex.id] = ex.setRows.map((s) => ({ weight: s.weight || "", reps: s.reps || "" }));
+      if (ex.detailed && ex.setRows?.length) init[ex.id] = ex.setRows.map((s) => ({ weight: s.weight || "", reps: s.reps || "", ...(s.drops?.length ? { drops: s.drops.map((d) => ({ ...d })) } : {}) }));
       else {
         const n = Math.max(1, Math.min(12, parseInt(ex.sets) || 3));
         init[ex.id] = Array.from({ length: n }, () => ({ weight: ex.weight || "", reps: ex.reps || "" }));
@@ -137,6 +137,8 @@ export default function SessionModal({ day, planId, trainerId, who, addCandidate
       return { ...m, [exId]: { ...cur, setsDone: sd, done: allDone, skipped: false } };
     });
   // Разбор путей 4.1: подход на ходу — только в этой тренировке, план не меняется
+  // П.4: правка подходов упражнения целиком (дропы)
+  const editRows = (exId: string, fn: (rows: SetVal[]) => SetVal[]) => setVals((a) => ({ ...a, [exId]: fn(a[exId] ?? []) }));
   const addSet = (exId: string) => { setVals((a) => ({ ...a, [exId]: addSetRow(a[exId] ?? []) })); setMetaFor(exId, { done: false }); };
   const removeSet = (exId: string) => {
     const left = (vals[exId] ?? []).length - 1;
@@ -228,7 +230,7 @@ export default function SessionModal({ day, planId, trainerId, who, addCandidate
       // Все подходы по порядку с отметкой done — индексы совпадают с планом
       const fact = factSets(vals[ex.id] ?? [], m[ex.id]);
       const plannedSets: Array<{weight: string; reps: string}> = ex.detailed && ex.setRows?.length
-        ? ex.setRows.map((s) => ({ weight: s.weight || "", reps: s.reps || "" }))
+        ? ex.setRows.map((s) => ({ weight: s.weight || "", reps: s.reps || "", ...(s.drops?.length ? { drops: s.drops.map((d) => ({ ...d })) } : {}) }))
         : Array.from({ length: parseInt(ex.sets) || 1 }, () => ({ weight: ex.weight || "", reps: ex.reps || "" }));
       // effort (огоньки) больше не собираем: усилие — RPE в каждом подходе
       return { name: ex.name, effort: 0, rpe: itemRpe(fact), note: m[ex.id]?.note || "", plannedSets, ...(fact.length ? { actualSets: fact } : {}), ...(m[ex.id]?.skipped ? { skipped: true } : {}) };
@@ -340,7 +342,7 @@ export default function SessionModal({ day, planId, trainerId, who, addCandidate
             if (md.skipped) return <SkippedRow key={ex.id} exId={ex.id} label={exLabel(live, idx)} name={ex.name} note={md.note} onUndo={() => setMetaFor(ex.id, { skipped: false })} />;
             const shell = `bg-zinc-900 border rounded-2xl p-3 transition ${md.done ? "border-lime-400/40" : isCurrent ? "border-lime-400/70 ring-1 ring-lime-400/40" : "border-zinc-800"}`;
             if (md.done && !openDone[ex.id]) {
-              const fact = rows.filter((r) => r.weight || r.reps).map((r) => fmtSet(r.weight, r.reps)).join(", ");
+              const fact = rows.filter((r) => r.weight || r.reps).map((r) => fmtSetDrops(r)).join(", ");
               return (
                 <button key={ex.id} data-exid={ex.id} onClick={() => setOpenDone((o) => ({ ...o, [ex.id]: true }))} className={`${shell} !py-2 w-full flex items-center gap-2.5 text-left`}>
                   <CheckCircle2 size={18} className="text-lime-400 shrink-0" />
@@ -367,10 +369,14 @@ export default function SessionModal({ day, planId, trainerId, who, addCandidate
                 <div className="space-y-1.5">
                   <SetHead />
                   {rows.map((r, i) => (
-                    <SetRow key={i} lead={<SetNum n={i + 1} />} row={r} was={prevSets?.[i]} done={md.setsDone?.[i] ?? false}
+                    <Fragment key={i}>
+                    <SetRow lead={<SetNum n={i + 1} />} row={r} was={prevSets?.[i]} done={md.setsDone?.[i] ?? false}
                       onVal={(p) => setVal(ex.id, i, p)} onTap={() => tapSet(ex, i, rows.length)} trainer n={i + 1} />
+                    <DropRows drops={r.drops ?? []} done={md.setsDone?.[i] ?? false} n={i + 1}
+                      onVal={(j, p) => editRows(ex.id, (rs) => withDropSet(rs, i, j, p))} onRemove={(j) => editRows(ex.id, (rs) => withDropRemoved(rs, i, j))} />
+                    </Fragment>
                   ))}
-                  <SetCountRow onAdd={() => addSet(ex.id)} onRemove={canRemoveSet(rows, md) ? () => removeSet(ex.id) : undefined} />
+                  <SetCountRow onAdd={() => addSet(ex.id)} onRemove={canRemoveSet(rows, md) ? () => removeSet(ex.id) : undefined} onDrop={rows.length ? () => editRows(ex.id, withDropAdded) : undefined} />
                 </div>
                 )}
                 <input value={md.note} onChange={(e) => setMetaFor(ex.id, { note: e.target.value })} placeholder="Примечание по упражнению..." className="w-full mt-2 bg-zinc-800/60 rounded-lg px-3 h-9 outline-none focus:ring-2 focus:ring-lime-400/60" />

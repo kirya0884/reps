@@ -11,17 +11,17 @@ import { useActiveWorkout } from "./useActiveWorkout";
 import { finishOrQueue, finishSummary } from "../lib/finishWorkout";
 import { feelingLabel } from "../components/FeelingScale";
 import { addSetRow, askUnmarked, askUntouched, confirmFinish, metaAfterRemove, resolveWorkoutDate, useLiveDay } from "../components/SessionParts";
-import type { Day, Plan, Session } from "../types";
+import type { Day, Plan, Session, DropVal } from "../types";
 import { notify } from "../lib/dialog";
 import { draftPrefix, readSlotDraft, type SlotDraft } from "../lib/slotDrafts";
 
-export type SetVal = { weight: string; reps: string; rpe?: number };
+export type SetVal = { weight: string; reps: string; rpe?: number; drops?: DropVal[] };
 export type ExMeta = { done: boolean; note: string; setsDone?: Record<number, boolean>; skipped?: boolean };
 
 export const buildVals = (day: Day): Record<string, SetVal[]> => {
   const init: Record<string, SetVal[]> = {};
   day.exercises.forEach((ex) => {
-    if (ex.detailed && ex.setRows?.length) init[ex.id] = ex.setRows.map((s) => ({ weight: s.weight || "", reps: s.reps || "" }));
+    if (ex.detailed && ex.setRows?.length) init[ex.id] = ex.setRows.map((s) => ({ weight: s.weight || "", reps: s.reps || "", ...(s.drops?.length ? { drops: s.drops.map((d) => ({ ...d })) } : {}) }));
     else {
       const n = Math.max(1, Math.min(12, parseInt(ex.sets) || 3));
       init[ex.id] = Array.from({ length: n }, () => ({ weight: ex.weight || "", reps: ex.reps || "" }));
@@ -160,6 +160,8 @@ export function useSessionSlot(clientId: string, trainerId: string, onFinished: 
     touched.current = true;
     setVals((a) => ({ ...a, [exId]: (a[exId] ?? []).map((r, idx) => (idx === i ? { ...r, ...patch } : r)) }));
   };
+  // П.4: правка подходов упражнения целиком (дропы)
+  const editRows = (exId: string, fn: (rows: SetVal[]) => SetVal[]) => { touched.current = true; setVals((a) => ({ ...a, [exId]: fn(a[exId] ?? []) })); };
   const setMetaFor = (exId: string, patch: Partial<ExMeta>) => (touched.current = true) && setMeta((m) => ({ ...m, [exId]: { ...m[exId], ...patch } }));
   // Разбор путей 4.1: подход на ходу — только в этой тренировке, план не меняется
   const addSet = (exId: string) => { touched.current = true; setVals((a) => ({ ...a, [exId]: addSetRow(a[exId] ?? []) })); setMetaFor(exId, { done: false }); };
@@ -255,7 +257,7 @@ export function useSessionSlot(clientId: string, trainerId: string, onFinished: 
   return {
     plans, planId, setPlanId, plan, dayId, setDayId: pickDay, day, plansFailed, planFailed, retryLoad,
     membership, finished, busy,
-    vals, meta, setVal, setMetaFor, toggleSetDone, openSets, addSet, removeSet,
+    vals, meta, setVal, editRows, setMetaFor, toggleSetDone, openSets, addSet, removeSet,
     mood, setMood, wellbeing, setWellbeing, review, setReview, clientRating, setClientRating,
     doneEx, skippedEx, totalTonnage, finish,
     moveEx: liveDay.move, canMoveEx: liveDay.canMove, replaceEx: liveDay.replace,

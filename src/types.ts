@@ -1,7 +1,12 @@
+/** Дроп — подподход того же подхода: меньший вес сразу, без отдыха (п.4, 05.12) */
+export interface DropVal { weight: string; reps: string }
+
 export interface SetRow {
   id: string;
   weight: string;
   reps: string;
+  /** Дропсет: подподходы после этого подхода */
+  drops?: DropVal[];
 }
 
 export interface Exercise {
@@ -57,7 +62,7 @@ export interface Mesocycle {
 
 export interface ProgressNote { id: string; date: string; text: string }
 export interface Metric { id: string; date: string; exercise: string; weight: string; reps: string; rest: string; sets: string }
-export interface SessionItem { name: string; effort: number; rpe: number; note: string; actualSets?: Array<{weight: string; reps: string; rpe?: number; done?: boolean}>; plannedSets?: Array<{weight: string; reps: string}>; plannedSummary?: string;
+export interface SessionItem { name: string; effort: number; rpe: number; note: string; actualSets?: Array<{weight: string; reps: string; rpe?: number; done?: boolean; drops?: DropVal[]}>; plannedSets?: Array<{weight: string; reps: string; drops?: DropVal[]}>; plannedSummary?: string;
   /** Отмечено «не сделано» (пропущено), причина — в note. Нет — сделано или не отмечено. */
   skipped?: boolean }
 export interface Session {

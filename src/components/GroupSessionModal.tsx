@@ -7,15 +7,15 @@ import { useScrollAnchor } from "../hooks/useScrollAnchor";
 import { useKeyboardViewport } from "../hooks/useKeyboardViewport";
 import { loadViewState, saveViewState } from "../lib/viewState";
 import { readSlotDraft, useSessionSlot, type ExMeta } from "../hooks/useSessionSlot";
-import { ExerciseTools, LastTimeBar, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, askSkip, canRemoveSet, canSkip, doneSets, ProgressBar, SkippedRow, skipPatch, tonnageOf } from "./SessionParts";
+import { DropRows, ExerciseTools, LastTimeBar, withDropAdded, withDropRemoved, withDropSet, RpePick, SetHead, SetNum, SetRow, SetCountRow, SupersetRounds, WorkoutDatePick, askSkip, canRemoveSet, canSkip, doneSets, ProgressBar, SkippedRow, skipPatch, tonnageOf } from "./SessionParts";
 import LibraryModal from "./LibraryModal";
 import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { GROUP_COLORS } from "../constants";
 import { FeelingScale } from "./FeelingScale";
 import { RestBar, fmtClock, useRestTimer } from "./RestTimer";
 import { fmtSet, parseRest, repsInput } from "../lib/format";
-import { exKey } from "../lib/sessionUtils";
+import { exKey, fmtSetDrops } from "../lib/sessionUtils";
 import { combinedRemaining } from "../lib/clients";
 import type { Day, Exercise } from "../types";
 import RemainingBadge from "./RemainingBadge";
@@ -31,7 +31,7 @@ const exLabel = (day: Day, idx: number) => {
 };
 const exSummary = (e: Exercise) => {
   if (e.kind === "functional") return [e.duration, e.weight, e.pulseZone ? `пульс ${e.pulseZone}` : ""].filter(Boolean).join(" · ") || "функциональное";
-  if (e.detailed && e.setRows?.length) return e.setRows.map((s, i) => `${i + 1}) ${fmtSet(s.weight, s.reps)}`).join(", ");
+  if (e.detailed && e.setRows?.length) return e.setRows.map((s, i) => `${i + 1}) ${fmtSetDrops(s)}`).join(", ");
   let base = `${e.sets}×${e.reps}`;
   if (e.weight) base += ` · ${e.weight}`;
   return base;
@@ -153,7 +153,7 @@ function ClientSlot({ client, trainerId, groupId, active, onFinished, startRest,
                   if (md.skipped) return <SkippedRow key={ex.id} exId={ex.id} label={exLabel(day, idx)} name={ex.name} note={md.note} onUndo={() => setMetaFor(ex.id, { skipped: false })} />;
                   const shell = `bg-zinc-900 border rounded-2xl p-3 transition ${md.done ? "border-lime-400/40" : ex.id === currentId ? "border-lime-400/70 ring-1 ring-lime-400/40" : "border-zinc-800"}`;
                   if (md.done && !openDone[ex.id]) {
-                    const fact = rows.filter((r) => r.weight || r.reps).map((r) => fmtSet(r.weight, r.reps)).join(", ");
+                    const fact = rows.filter((r) => r.weight || r.reps).map((r) => fmtSetDrops(r)).join(", ");
                     return (
                       <button key={ex.id} data-exid={ex.id} onClick={() => setOpenDone((o) => ({ ...o, [ex.id]: true }))} className={`${shell} !py-2 w-full flex items-center gap-2.5 text-left`}>
                         <CheckCircle2 size={18} className="text-lime-400 shrink-0" />
@@ -189,10 +189,14 @@ function ClientSlot({ client, trainerId, groupId, active, onFinished, startRest,
                         <div className="space-y-1.5">
                           <SetHead />
                           {rows.map((r, i) => (
-                            <SetRow key={i} lead={<SetNum n={i + 1} />} row={r} was={prevSets?.[i]} done={md.setsDone?.[i] ?? false}
+                            <Fragment key={i}>
+                            <SetRow lead={<SetNum n={i + 1} />} row={r} was={prevSets?.[i]} done={md.setsDone?.[i] ?? false}
                               onVal={(p) => setVal(ex.id, i, p)} onTap={() => tap(ex, i, rows.length)} trainer n={i + 1} />
+                            <DropRows drops={r.drops ?? []} done={md.setsDone?.[i] ?? false} n={i + 1}
+                      onVal={(j, p) => s.editRows(ex.id, (rs) => withDropSet(rs, i, j, p))} onRemove={(j) => s.editRows(ex.id, (rs) => withDropRemoved(rs, i, j))} />
+                            </Fragment>
                           ))}
-                          <SetCountRow onAdd={() => s.addSet(ex.id)} onRemove={canRemoveSet(rows, md) ? () => s.removeSet(ex.id) : undefined} />
+                          <SetCountRow onAdd={() => s.addSet(ex.id)} onRemove={canRemoveSet(rows, md) ? () => s.removeSet(ex.id) : undefined} onDrop={rows.length ? () => s.editRows(ex.id, withDropAdded) : undefined} />
                         </div>
                       )}
                       <input value={md.note} onChange={(e) => setMetaFor(ex.id, { note: e.target.value })} placeholder="Примечание по упражнению..." className="w-full mt-2 bg-zinc-800/60 rounded-lg px-3 h-9 outline-none focus:ring-2 focus:ring-lime-400/60" />

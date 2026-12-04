@@ -1,5 +1,5 @@
 import { fmtSet, parseNum, parseRest, today } from "./format";
-import type { Day, Exercise, Metric, Session, SessionItem } from "../types";
+import type { Day, DropVal, Exercise, Metric, Session, SessionItem } from "../types";
 
 // Разбор путей 3.14: сводка упражнения из «разных подходов» — подходы по числу строк, вес и
 // повторы первой. Пишется вместе со строками, чтобы простой режим, печать и генератор не видели пустоту.
@@ -9,7 +9,7 @@ export const rowsSummary = (rows: { weight: string; reps: string }[]) =>
 /** Подходы упражнения плана текстом: «60×10, 65×8» у разных подходов, «4×10 · 60» у простых */
 export function planSetsText(ex: Pick<Exercise, "kind" | "detailed" | "setRows" | "sets" | "reps" | "weight" | "duration" | "pulseZone">) {
   if (ex.kind === "functional") return [ex.duration, ex.weight, ex.pulseZone ? `пульс ${ex.pulseZone}` : ""].filter(Boolean).join(" · ");
-  if (ex.detailed && ex.setRows?.length) return ex.setRows.map((s) => fmtSet(s.weight, s.reps)).join(", ");
+  if (ex.detailed && ex.setRows?.length) return ex.setRows.map((s) => fmtSetDrops(s)).join(", ");
   if (!ex.sets && !ex.reps) return ex.weight;
   return `${ex.sets || "—"}×${ex.reps || "—"}${ex.weight ? ` · ${ex.weight}` : ""}`;
 }
@@ -17,7 +17,7 @@ export function planSetsText(ex: Pick<Exercise, "kind" | "detailed" | "setRows" 
 /** rpe — усилие подхода по запасу повторов (см. RPE_SCALE); нет/0 — не указано.
  *  done — только в сохранённом факте (actualSets): false — подход не отмечен (это план, а не
  *  факт). У старых записей флага нет — такие подходы считаются сделанными, как и раньше. */
-type SetVal = { weight: string; reps: string; rpe?: number; done?: boolean };
+type SetVal = { weight: string; reps: string; rpe?: number; done?: boolean; drops?: DropVal[] };
 type SetsMeta = { done?: boolean; setsDone?: Record<number, boolean> };
 
 /** Ключ сравнения упражнений по названию: регистр, ё/е и лишние пробелы не важны.
@@ -36,8 +36,14 @@ export const doneSets = (rows: SetVal[], m: SetsMeta | undefined) =>
  *  подходы по weight || reps и иначе показала бы плановые значения как сделанные. */
 export const factSets = (rows: SetVal[], m: SetsMeta | undefined) =>
   rows.map((r, i) => (m?.done || m?.setsDone?.[i]
-    ? { weight: r.weight, reps: r.reps, done: true, ...(r.rpe ? { rpe: r.rpe } : {}) }
+    ? { weight: r.weight, reps: r.reps, done: true, ...(r.rpe ? { rpe: r.rpe } : {}), ...(cleanDrops(r.drops).length ? { drops: cleanDrops(r.drops) } : {}) }
     : { weight: "", reps: "", done: false }));
+
+/** Дропы без пустых строк (добавили «+ Дроп», но не заполнили) */
+export const cleanDrops = (d: DropVal[] | undefined): DropVal[] => (d ?? []).filter((x) => x.weight || x.reps).map((x) => ({ weight: x.weight || "", reps: x.reps || "" }));
+/** Подход с дропами текстом: «100×8 → 80×6 → 60×5» */
+export const fmtSetDrops = (r: { weight: string; reps: string; drops?: DropVal[] }) =>
+  [fmtSet(r.weight, r.reps), ...cleanDrops(r.drops).map((d) => fmtSet(d.weight, d.reps))].join(" → ");
 
 /** Сохранённый подход — сделанный факт: не помечен done: false и не пустой */
 export const isFact = (r: SetVal) => r.done !== false && !!(r.weight || r.reps);
@@ -46,7 +52,7 @@ export const isFact = (r: SetVal) => r.done !== false && !!(r.weight || r.reps);
 export type PlanExercisePatch = {
   id: string; position?: number; name?: string; video?: string;
   sets?: string; reps?: string; weight?: string; detailed?: boolean;
-  set_rows?: { weight: string; reps: string }[];
+  set_rows?: { weight: string; reps: string; drops?: DropVal[] }[];
 };
 /**
  * П.3 (05.12, владелец): результат тренировки меняет сам день плана.
@@ -70,10 +76,10 @@ export function workoutPlanPatch(orig: Day, live: Day, vals: Record<string, SetV
     if (reordered) p.position = pos;
     if (ex.name !== o.name) { p.name = ex.name; p.video = ex.video ?? ""; }
     const m = meta[ex.id];
-    const rows = (vals[ex.id] ?? []).map((r) => ({ weight: r.weight || "", reps: r.reps || "" }));
+    const rows = (vals[ex.id] ?? []).map((r) => ({ weight: r.weight || "", reps: r.reps || "", ...(cleanDrops(r.drops).length ? { drops: cleanDrops(r.drops) } : {}) }));
     const touched = !!m && !m.skipped && (!!m.done || Object.values(m.setsDone ?? {}).some(Boolean));
     if (touched && ex.kind !== "functional" && rows.length) {
-      const same = rows.every((r) => r.weight === rows[0].weight && r.reps === rows[0].reps);
+      const same = rows.every((r) => r.weight === rows[0].weight && r.reps === rows[0].reps && !r.drops);
       if (same && !o.detailed) Object.assign(p, rowsSummary(rows));
       else Object.assign(p, rowsSummary(rows), { detailed: true, set_rows: rows });
     }
@@ -122,8 +128,11 @@ export function buildMetrics(
 export const tonnageOf = (rows: SetVal[]) =>
   rows.reduce((sum, r) => {
     if (r.done === false) return sum;
-    const w = parseNum(r.weight); const rp = parseNum(r.reps);
-    return w != null && rp != null ? sum + Math.max(0, w) * rp : sum;
+    // Дропы (п.4) — часть того же подхода: их вес × повторы тоже в тоннаж
+    return [r, ...(r.drops ?? [])].reduce((t, x) => {
+      const w = parseNum(x.weight); const rp = parseNum(x.reps);
+      return w != null && rp != null ? t + Math.max(0, w) * rp : t;
+    }, sum);
   }, 0);
 
 // ── Усилие: одна шкала RPE по запасу повторов, на каждый подход ──
